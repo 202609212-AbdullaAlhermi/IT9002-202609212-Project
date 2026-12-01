@@ -62,7 +62,7 @@ INTERP["test"] = r"""
 * **Tagger macro-F2 0.568** [0.534, 0.596] (F1 0.550, P 0.529, R 0.584) vs **0.409** [0.386, 0.441] for the baseline; paired
   bootstrap **+0.159 F2 [+0.117, +0.183]**, +0.161 F1 [+0.118, +0.188] → **objective O4 (first part) met**.
 * **Recall first vs the earlier F1-tuned models:** tagger recall 0.495 → **0.584**, precision 0.599 → 0.529, F2 0.504 → 0.568,
-  F1 0.523 → 0.550; the baseline gains recall (0.366 → 0.429) and F2 (0.375 → 0.409) but loses a little F1 (0.394 → 0.389).
+  F1 0.523 → 0.550; the baseline gains recall (0.366 → 0.429) and F2 (0.375 → 0.409) but loses a little F1 (0.394 → 0.388).
 * **Far below the ceilings** (0.998, 0.859); exact boundaries are harder (0.373); no span in the 9 clause-free contracts.
 * **Per category (Figure 23):** Governing Law 0.91, Expiration Date 0.82 vs Competitive Restriction Exception 0.25, Change Of
   Control 0.31; the tagger beats the baseline in 23 of 27 categories.
