@@ -3,27 +3,18 @@
 
 md(r"""
 ## 6. Published comparison on the same dataset: Legal-BERT on LEDGAR (LexGLUE)
-**Why.** Our CUAD Task 1 has no published result with the same 27 classes and split, so we cannot compare our Legal-BERT
-directly with a paper. LexGLUE (Chalkidis et al., 2022, ACL) reports Legal-BERT on **LEDGAR**, a contract-provision
-classification dataset that is also built from SEC EDGAR filings. Running *our* fine-tuning code on LEDGAR and comparing with
-the paper's number checks that our recipe and code are sound. Afterwards we relate LEDGAR to CUAD, carefully.
+**Why.** No paper reports our 27-class CUAD set-up, so we run *our* fine-tuning code on **LEDGAR** (also SEC EDGAR provisions),
+where LexGLUE (Chalkidis et al., 2022, ACL) reports Legal-BERT, to check that our recipe reproduces a published number.
 
-**Data.** `coastalcph/lex_glue`, config `ledgar`: 100 provision labels, train / validation / test = 60,000 / 10,000 / 10,000,
-split chronologically by the authors (train 2016–2017, development 2018, test 2019). It was loaded directly with the installed
-`datasets` library (no fallback was needed).
+**Data.** `coastalcph/lex_glue`, config `ledgar`: 100 labels, 60,000 / 10,000 / 10,000, chronological split (train 2016–17,
+dev 2018, test 2019).
 
-**What the paper reports and how** (read from the paper). Table 3, p. 4317: Legal-BERT
-**88.2 µ-F1 / 83.0 m-F1**, BERT 87.6 / 81.8, TFIDF+SVM 87.2 / 82.4. Set-up (§5.1, p. 4316): Adam with initial learning rate
-3e-5, batch size 8, up to 20 epochs with early stopping on the development set, fp16, five seeds, and the **test score of the
-seed with the best development score** (not the mean).
+**Paper** (Table 3, p. 4317): Legal-BERT **88.2 µ-F1 / 83.0 m-F1**, BERT 87.6 / 81.8, TFIDF+SVM 87.2 / 82.4; Adam lr 3e-5, batch 8,
+≤ 20 epochs with early stopping, fp16, five seeds, **test score of the best-development seed** (§5.1, p. 4316).
 
-**Our run** (`scripts/run_ledgar.py`): the same checkpoint (`nlpaueb/legal-bert-base-uncased`), [CLS] + softmax head, lr 3e-5,
-batch 8, max length 512, AdamW without weight decay with linear decay and no warm-up (the Hugging Face defaults), gradient
-clipping 1.0, bf16, early stopping with patience 3 on validation micro-F1. **Cut, logged before training:** at most
-**10 epochs** instead of 20, so that **3 seeds** fit the 3-hour budget even in the worst case (benchmark: 5.4 min per epoch).
-We report the test score of the **best-validation seed**, exactly as the paper does, evaluated **once** (`legalbert_ledgar`).
-TF-IDF + linear SVM (`tfidf_ledgar`) is tuned on LEDGAR validation over the paper's three hyper-parameters (number of features,
-C, loss).
+**Our run** (`scripts/run_ledgar.py`): same checkpoint and head, lr 3e-5, batch 8, length 512, early stopping (patience 3), bf16;
+**cut logged before training: ≤ 10 epochs and 3 seeds** (3-hour budget). Test score of the best-validation seed, evaluated
+**once** (`legalbert_ledgar`); TF-IDF + SVM (`tfidf_ledgar`) tuned on LEDGAR validation over the paper's three hyper-parameters.
 """)
 
 code(r'''
@@ -74,12 +65,11 @@ PL.savefig(fig, 30, "ledgar_curves"); plt.show()
 ''')
 
 code(r'''
-# TF-IDF + linear SVM: the grid on LEDGAR validation (number of features, C, loss), then a refit of the best configuration
 from sklearn.svm import LinearSVC
 from datasets import load_dataset
 lsvm = pd.read_csv(C.RESULTS_DIR / "ledgar_tfidf_search.csv")
 display(lsvm.sort_values("val_micro_f1", ascending=False).head(8).round(4))
-SV = lsvm.sort_values(["val_micro_f1", "val_macro_f1"], ascending=False, kind="stable").iloc[0]   # ties (identical configs) -> first in grid order
+SV = lsvm.sort_values(["val_micro_f1", "val_macro_f1"], ascending=False, kind="stable").iloc[0]
 print(f"Selected on validation: max_features={SV.max_features}, C={SV.C}, loss={SV['loss']} -> val µ-F1 {SV.val_micro_f1:.4f}, m-F1 {SV.val_macro_f1:.4f}")
 ld = load_dataset("coastalcph/lex_glue", "ledgar")
 LF = {s: pd.DataFrame({"text": ld[s]["text"], "label": ld[s]["label"]}) for s in ["train", "validation", "test"]}
@@ -92,7 +82,6 @@ assert abs(val_check - SV.val_micro_f1) < 1e-9, "refit does not reproduce the se
 ''')
 
 code(r'''
-# Test evaluation, once per model (test-once helper). For single-label classification micro-F1 = accuracy.
 yt_l = np.array([L_NAMES[i] for i in LF["test"].label])
 ids_l = np.arange(len(yt_l))
 pred_file = ROOT / "models" / "ledgar" / L_BEST.run_id / "test_preds.npy"
@@ -112,7 +101,7 @@ LRES = {"legalbert_ledgar": C.test_once("legalbert_ledgar", cfg_lb, yt_l, yp_lb,
 micro = lambda a, b: f1_score(a, b, average="micro")
 rows = []
 for name, pred, paper_row in [("tfidf_ledgar", yp_sv, "TFIDF+SVM"), ("legalbert_ledgar", yp_lb, "Legal-BERT")]:
-    ci_mi = C.bootstrap_ci(yt_l, pred, ids_l, metric=micro)                 # plain bootstrap over provisions
+    ci_mi = C.bootstrap_ci(yt_l, pred, ids_l, metric=micro)
     ci_ma = C.bootstrap_ci(yt_l, pred, ids_l, labels=L_NAMES)
     p = PAPER.set_index("model").loc[paper_row]
     rows.append({"model": name, "ours test µ-F1": 100 * ci_mi["point"], "µ-F1 95% CI": f"[{100 * ci_mi['ci_low']:.1f}, {100 * ci_mi['ci_high']:.1f}]",
@@ -130,13 +119,11 @@ json.dump({"comparison": LCMP.to_dict(orient="records"), "paired_legalbert_minus
 ''')
 
 code(r'''
-# Compute budget of the LEDGAR runs (training rows are logged by scripts/run_ledgar.py)
 budget_now = pd.read_csv(C.RESULTS_DIR / "compute_budget.csv")
-display(budget_now[budget_now.model.str.contains("ledgar")][["model", "stage", "seconds", "device", "notes"]])
+display(budget_now[budget_now.model.str.contains("ledgar")].drop_duplicates(["model", "stage"])[["model", "stage", "seconds", "device", "notes"]])
 ''')
 
 code(r'''
-# Reporting as the paper does: best-dev seed = headline (table above); in addition our validation mean +- std next to Tables 5-6
 DEV = pd.DataFrame([{"metric": "validation µ-F1", "ours: mean ± std of 3 seeds": f"{100 * lsearch.val_micro_f1.mean():.1f} ± {100 * lsearch.val_micro_f1.std():.1f}",
                      "ours: best-dev seed": round(100 * L_BEST.val_micro_f1, 2), "paper: mean ± std of its 3 best seeds (Table 5, p. 4327)": "88.5 ± 0.0"},
                     {"metric": "validation m-F1", "ours: mean ± std of 3 seeds": f"{100 * lsearch.val_macro_f1.mean():.1f} ± {100 * lsearch.val_macro_f1.std():.1f}",
@@ -147,11 +134,9 @@ display(DEV); DEV.to_csv(C.RESULTS_DIR / "ledgar_dev_mean_std.csv", index=False)
 interp("ledgar_compare")
 
 md(r"""
-**Learning-curve check (validation only; an extra analysis).** To test the explanation offered below (fine-tuning helps
-more when training data are few), Legal-BERT (seed 42, the same LEDGAR recipe, at most 10 epochs) and TF-IDF + LinearSVC
-(C and loss re-tuned on validation, all features) were also trained on a **stratified 5,000-provision subset** of LEDGAR
-train — roughly the size of our CUAD training set — and compared on the LEDGAR validation set
-(`python scripts/run_ledgar.py --subset 5000`). No test evaluation.
+**Learning-curve check (validation only; extra analysis).** To test whether fine-tuning helps more when data are few, both models
+are also trained on a **stratified 5,000-provision subset** (about our CUAD size) and compared on LEDGAR validation; no test
+evaluation.
 """)
 
 code(r'''
@@ -172,7 +157,6 @@ gap_tab.to_csv(C.RESULTS_DIR / "ledgar_learning_curve_gap.csv")
 ''')
 
 code(r'''
-# Relating LEDGAR to our CUAD Task 1 result
 t1 = {m: C.compute_metrics(test.category, pd.read_csv(C.RESULTS_DIR / "predictions" / f"{m}.csv").set_index("row_id").loc[test.row_id].pred,
                            LABELS, m, "test", save=False) for m in ["legalbert", "tfidf_logreg"]}
 rel = pd.DataFrame([

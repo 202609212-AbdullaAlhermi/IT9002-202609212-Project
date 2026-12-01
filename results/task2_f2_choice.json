@@ -1,0 +1,39 @@
+{
+  "criterion": "validation macro-F2 @ IoU 0.5 (default thresholds 0.5/0.5/1), ties -> higher macro recall",
+  "variants_seed42": {
+    "bce_plain": {
+      "val_macro_f2": 0.4594819377587841,
+      "val_macro_f1": 0.4442035637466592,
+      "val_macro_recall": 0.477340799803792,
+      "best_epoch": 4
+    },
+    "bce_posw": {
+      "val_macro_f2": 0.4328946858034294,
+      "val_macro_f1": 0.2935261285941897,
+      "val_macro_recall": 0.673581434401183,
+      "best_epoch": 4
+    },
+    "focal": {
+      "val_macro_f2": 0.4462659414496959,
+      "val_macro_f1": 0.3861795720193381,
+      "val_macro_recall": 0.5151826543124337,
+      "best_epoch": 4
+    }
+  },
+  "variant": "bce_plain",
+  "epoch_extension": {
+    "triggered": true,
+    "epochs": 8,
+    "val_macro_f2_4_epochs": 0.4594819377587841,
+    "val_macro_f2_8_epochs": 0.519873793011949,
+    "adopted": true
+  },
+  "epochs": 8,
+  "test_run": "t2f2_bce_plain_s42_e8",
+  "val_macro_f2_seed42": 0.519873793011949,
+  "val_macro_f2_mean": 0.5060595089124215,
+  "val_macro_f2_std": 0.012806214230865056,
+  "val_macro_f1_mean": 0.48852150498198865,
+  "val_macro_f1_std": 0.01251671372005294,
+  "n_seeds": 3
+}

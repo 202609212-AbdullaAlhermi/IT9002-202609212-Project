@@ -4,32 +4,25 @@
 
 md(r"""
 ## 7. Evaluation and analysis (Part C)
-This section brings every Task 1 model together, justifies the metrics, restates the ablation, analyses the errors of the
-best model, restates both published comparisons, summarises the prompted LLMs, checks subgroups and states the limitations.
-It reads only saved files (`results/`), except for one cached pass of Legal-BERT to obtain its confidence scores.
+All Task 1 models together: metrics, comparison table, ablation, errors, published comparisons, LLMs, subgroups, limitations.
+Reads saved files only (plus one cached Legal-BERT pass for confidence scores).
 """)
 
 md(r"""
 ### 7.1 Why these metrics: the cost of errors
-The intended use is **decision support for a human contract reviewer**. In that setting the two kinds of error cost
-different amounts:
-* a **false negative** (a risk clause such as *Cap On Liability*, *Change Of Control* or *Anti-Assignment* put in the wrong
-  category, or, in Task 2, not found at all) can mean the reviewer never looks at it — the expensive error;
-* a **false positive** (a clause wrongly labelled as, say, *Non-Compete*, or a spurious Task 2 span) costs the reviewer a few
-  seconds to dismiss.
+For a human reviewer the two errors cost differently: a **false negative** (a risk clause such as *Cap On Liability* put in the
+wrong class, or not found in Task 2) may never be read — the expensive error; a **false positive** costs seconds to dismiss.
 
-**Task 1.** **Macro-F1** over the 27 classes is the primary metric (pre-declared): every clause type counts equally, so a
-model cannot look good by mastering only the frequent types, and rare risk types matter as much as common ones. Because the
-rarest classes have very few test clauses (Source Code Escrow 4), we also report macro-F1 over the **24 classes with ≥15 test
-clauses**, contract-level bootstrap CIs, accuracy (what share of all clauses is right — what a reviewer experiences on
-average), weighted-F1 (frequency-weighted) and **per-class recall for the risk-bearing classes** (below), because recall is
-what protects the reviewer from misses.
+**Task 1.** **Macro-F1** over the 27 classes is primary (pre-declared): every type counts equally, so a model cannot look good on
+frequent types alone. Also reported: macro-F1 over the **24 classes with ≥ 15 test clauses**, contract-level CIs, accuracy,
+weighted-F1 and **recall of the risk-bearing classes**. Macro-F1 is consistent with the "a miss costs more" priority here: in
+single-label classification every misclassification is at once a miss for one class and a false flag for another, so there is
+no threshold to trade them, and macro averaging (plus class weights) stops the rare clause types from being missed.
 
-**Task 2.** Entity-level precision / recall / F1 are the unit a reviewer sees (a clause found or not). IoU ≥ 0.5 is CUAD's own
-matching criterion and tolerates the subjective boundaries of annotators; exact match is reported as a strict secondary
-number. Macro-F1 over categories is primary for the same reason as in Task 1. **AUPR and precision at 80 % / 90 % recall**
-(CUAD's metrics) describe the trade-off a reviewer actually faces: they want most clauses found (high recall) without
-drowning in false hits (precision at high recall).
+**Task 2.** Entity-level P / R / F1 at CUAD's IoU ≥ 0.5 (boundaries are subjective; exact match is the strict secondary number).
+Every Task 2 choice uses **macro-F2** (F-beta with β = 2, which treats recall as twice as important as precision), because a
+missed clause costs more than a false flag; macro-F1 is reported alongside, and CUAD's **AUPR and precision at 80 % / 90 %
+recall** describe the trade-off a reviewer faces.
 """)
 
 code(r'''
@@ -50,13 +43,9 @@ risk_tab.to_csv(C.RESULTS_DIR / "eval_risk_class_recall.csv")
 ''')
 
 md(r"""
-**Why these six classes are called "risk-bearing".** The list was fixed in the project plan before any result was produced
-(at project set-up). The justification comes from the
-**official CUAD category descriptions** (`data/raw/category_descriptions.csv`, downloaded from the CUAD repository by
-`scripts/download_cuad.py`): each of the six describes either a limit on what a party can recover or must pay (Cap On Liability,
-Liquidated Damages), a party's ability to end or exit the contract (Termination For Convenience, Change Of Control) or a
-restriction on what a party may do with the contract or in its business (Anti-Assignment, Non-Compete). A reviewer who misses
-such a clause misjudges the exposure, the exit options or the freedom of the client.
+**Why these six classes are "risk-bearing"** (fixed at project set-up, before any result): by the official CUAD descriptions each
+limits what a party can recover or must pay (Cap On Liability, Liquidated Damages), governs exit (Termination For Convenience,
+Change Of Control) or restricts a party (Anti-Assignment, Non-Compete).
 """)
 
 code(r'''
@@ -74,12 +63,10 @@ RJ.to_csv(C.RESULTS_DIR / "risk_classes_justification.csv", index=False)
 
 md(r"""
 ### 7.2 One Task 1 comparison table (all models, the same 1,444 test clauses)
-Macro-F1 with the corrected contract-level bootstrap (point estimate over all 27 classes, each resample averaged over the
-classes present in it; 1,000 resamples of the 93 test contracts). **Cost** = measured seconds per clause × 1,000 / 3,600 ×
-the stated hourly price (AWS on-demand, us-east-1, read 2026-10-22: GPU instance g6.xlarge $0.8048/h, CPU instance
-c7i.xlarge $0.1785/h; `results/llm_price_sources.json`); **batched cost is the headline column**. Latency = one clause at a
-time on the same 100 validation clauses. Training time = the final fit of the selected configuration (searches listed below
-the table). The LoRA row is completed in Part F3 (section 9).
+Macro-F1 with the contract-level bootstrap (1,000 resamples of the 93 test contracts). **Cost** = measured seconds per clause ×
+1,000 / 3,600 × hourly price (AWS on-demand, us-east-1, read 2026-10-22: g6.xlarge $0.8048/h, c7i.xlarge $0.1785/h); **batched
+cost is the headline**. Latency = one clause at a time on 100 validation clauses. Training time = final fit (searches below).
+The LoRA row comes from Part F3.
 """)
 
 code(r'''
@@ -92,7 +79,7 @@ budget = pd.read_csv(C.RESULTS_DIR / "compute_budget.csv")
 first_fit = lambda m: float(budget[(budget.model == m) & (budget.stage == "train_final")].seconds.iloc[0])
 tsr = pd.read_csv(C.RESULTS_DIR / "transformer_search.csv").set_index("run_id")
 llm_meta = json.load(open(C.RESULTS_DIR / "llm" / "run_meta.json"))
-eff = {   # (seconds per clause batched, batch-1 latency ms, price, training seconds, parameters)
+eff = {
     "majority": (inf["majority"]["throughput_seconds_per_clause"], inf["majority"]["median_ms"], CPU_P, 0.0, "27 class counts"),
     "tfidf_complementnb": (inf["tfidf_complementnb"]["throughput_seconds_per_clause"], inf["tfidf_complementnb"]["median_ms"], CPU_P,
                            first_fit("tfidf_complementnb"), "20,000 features x 27"),
@@ -142,8 +129,6 @@ print("Model-selection searches (validation only, not in the table):",
 ''')
 
 code(r'''
-# Paired contract-level bootstraps for the key comparisons. Comparisons computed in earlier stages are RE-USED from their
-# files (same function, same seed); only LogReg vs majority is new here.
 tc = json.load(open(C.RESULTS_DIR / "transformer_comparison.json"))
 lpb = pd.read_csv(C.RESULTS_DIR / "llm_paired_bootstrap.csv")
 def from_llm(a, b):
@@ -165,7 +150,6 @@ PAIRS.to_csv(C.RESULTS_DIR / "task1_paired_bootstraps.csv", index=False)
 ''')
 
 code(r'''
-# Confusion matrices of all 8 models (normalised by true class) - appendix grid; Legal-BERT's full-size matrix is Figure 17
 ABBR = {l: "".join(w[0] for w in re.split(r"[\s/-]+", l) if w)[:4].upper() for l in LABELS}
 ABBR.update({"Non-Compete": "NCMP", "Non-Disparagement": "NDIS", "Non-Transferable License": "NTL", "No-Solicit Of Employees": "NSOE",
              "Competitive Restriction Exception": "CRE", "Change Of Control": "COC", "Cap On Liability": "CAP", "Covenant Not To Sue": "CNTS",
@@ -199,33 +183,24 @@ md(r"""
 
 code(r'''
 t2 = pd.read_csv(C.RESULTS_DIR / "task2_test_summary.csv")
-low = pd.read_csv(C.RESULTS_DIR / "task2_lowthr_test.csv")
 t2c = json.load(open(C.RESULTS_DIR / "task2_test_comparison.json"))
 cmp2 = pd.read_csv(C.RESULTS_DIR / "task2_cuad_comparison.csv")
 mr = dict(zip(cmp2.model, cmp2["max recall reached %"]))
+cols = ["macro-F2 @ IoU0.5", "F2 95% CI", "macro-F1 @ IoU0.5", "95% CI", "macro P", "macro R", "exact macro-F1", "CUAD-style AUPR (micro)", "P@80%R"]
 T2_TABLE = pd.DataFrame([
-    {"model": "TF-IDF segment baseline", **t2.iloc[0][["macro-F1 @ IoU0.5", "95% CI", "micro-F1 @ IoU0.5", "exact macro-F1", "token micro-F1",
-                                                       "CUAD-style AUPR (micro)", "P@80%R"]].to_dict(), "max recall": mr["TF-IDF segment baseline (ours)"] / 100},
-    {"model": "Legal-BERT tagger (main result, tuned operating point)", **t2.iloc[1][["macro-F1 @ IoU0.5", "95% CI", "micro-F1 @ IoU0.5",
-                                     "exact macro-F1", "token micro-F1", "CUAD-style AUPR (micro)", "P@80%R"]].to_dict(),
-     "max recall": mr["Legal-BERT tagger (ours)"] / 100},
-    {"model": "ANALYSIS ONLY - tagger low-threshold candidate list (theta_i 0.05; ranking metrics only)",
-     "macro-F1 @ IoU0.5": low.iloc[1]["macro-F1 @ IoU0.5 (all spans kept)"], "95% CI": "n/a (not an operating point)",
-     "CUAD-style AUPR (micro)": low.iloc[1]["CUAD-style AUPR %"] / 100, "P@80%R": low.iloc[1]["P@80%R %"] / 100,
-     "max recall": low.iloc[1]["max recall %"] / 100}])
+    {"model": "TF-IDF segment baseline", **t2.iloc[0][cols].to_dict(), "max recall": mr["TF-IDF segment baseline (ours)"] / 100},
+    {"model": "Legal-BERT tagger (main result)", **t2.iloc[1][cols].to_dict(), "max recall": mr["Legal-BERT tagger (ours)"] / 100}])
 display(T2_TABLE.round(3))
-print(f"Tagger - baseline (macro-F1 @ IoU0.5): {t2c['paired_tagger_vs_baseline']['diff']:+.3f} "
-      f"[{t2c['paired_tagger_vs_baseline']['ci_low']:+.3f}, {t2c['paired_tagger_vs_baseline']['ci_high']:+.3f}]")
+for lab, key in [("macro-F2", "paired_tagger_vs_baseline_f2"), ("macro-F1", "paired_tagger_vs_baseline")]:
+    print(f"Tagger - baseline ({lab} @ IoU0.5): {t2c[key]['diff']:+.3f} [{t2c[key]['ci_low']:+.3f}, {t2c[key]['ci_high']:+.3f}]")
 T2_TABLE.to_csv(C.RESULTS_DIR / "task2_final_table.csv", index=False)
 ''')
 
 md(r"""
 ### 7.4 Ablation (restated): general-domain vs legal-domain pre-training
-**The single isolated decision:** the pre-trained checkpoint — `bert-base-uncased` (general English) vs
-`nlpaueb/legal-bert-base-uncased` (legal English, its own legal vocabulary). Everything else was held constant: architecture and
-size, recipe (lr 5e-5 chosen for both on validation, batch 16, 5 epochs, warm-up, weight decay, max length 320, bf16), seeds,
-split, metric and the single test evaluation. Because Legal-BERT was pre-trained from scratch with its own vocabulary, corpus
-and vocabulary change together (token counts below).
+**The single isolated decision:** the checkpoint — `bert-base-uncased` vs `nlpaueb/legal-bert-base-uncased`. Everything else is
+identical (architecture, recipe with lr 5e-5 chosen on validation for both, seeds, split, metric, one test evaluation); corpus
+and vocabulary change together.
 """)
 
 code(r'''
@@ -247,9 +222,8 @@ interp("eval_ablation")
 
 md(r"""
 ### 7.5 Error analysis of the best model (Legal-BERT)
-Confidence = the softmax probability of the predicted class. It is obtained once by running the saved test model again
-(predictions identical to the ones scored on test) and cached in `results/legalbert_test_confidence.csv`; the same pass
-labels the 557 held-out multi-label clauses.
+Confidence = the softmax probability of the predicted class, from one cached re-run of the saved test model (identical
+predictions; `results/legalbert_test_confidence.csv`), which also labels the 557 multi-label clauses.
 """)
 
 code(r'''
@@ -286,34 +260,45 @@ print(f"{len(ERR)} of {len(test)} test clauses misclassified ({100 * len(ERR) / 
       f"{(CONF.confidence.values[CONF.pred.values == YT] < 0.9).mean() * 100:.0f} % of the correct predictions.")
 ''')
 
+md(r"""
+**How the examples are picked (rule fixed before reading them).** Population: all of Legal-BERT's misclassified test clauses.
+Selection: one clause from each of the **4 most frequent confusion pairs** (true → predicted), plus **2 clauses with confidence
+< 0.9** from all other errors, each drawn with `sample(random_state=42)` (42 = the project seed, used for every sample). So the
+sample covers both systematic confusions and unsure errors a review tool could route to a human. Causes were checked by reading
+each full clause.
+""")
+
 code(r'''
-# Seven misclassified test clauses: causes verified by reading each full clause (see the text column)
-CAUSES = {
-    7223: ("misleading keyword in a very short clause", "Only 10 words; 'insurance carriers' dominates, but the clause is about receiving commissions (a revenue share), not about insurance cover."),
-    3708: ("overlapping legal functions (top confusion pair)", "An assignment restriction triggered by a merger or sale of assets: CUAD labels it Change Of Control, while its wording is that of an anti-assignment clause."),
-    5543: ("annotation-span fragment", "The span starts mid-sentence ('other Party with notice of the transfer or assignment.'); the change-of-control trigger lies outside the 9 annotated words."),
-    2952: ("multi-label reality", "The clause grants an exclusive licence: in substance it is both Exclusivity and License Grant, and only one label can be right in single-label Task 1."),
-    1367: ("jargon category with overlapping surface words", "A right of first negotiation about renewing the agreement; 'expiration of the term' and 'renewed' are typical Renewal Term words."),
-    3733: ("misleading verb in a very short clause", "'The Contract Term shall extend for a period of fifty (50) years' states the initial term (Expiration Date), but 'extend' is typical of renewal clauses."),
-    5075: ("one annotated span covering two functions", "A warranty followed by an exclusive-remedy sentence and 'in no event will the Company be liable for incidental or consequential damages'; the model picks the liability limitation."),
+pairs_t = ERR.groupby(["category", "pred"]).size().sort_values(ascending=False)
+TOP4 = list(pairs_t.index[:4])
+other_low = ERR[~ERR.set_index(["category", "pred"]).index.isin(TOP4) & (ERR.confidence < 0.9)]
+SAMPLE = pd.concat([ERR[(ERR.category == a) & (ERR.pred == b)].sample(1, random_state=42) for a, b in TOP4]
+                   + [other_low.sample(2, random_state=42)])
+print(f"Population: {len(ERR)} errors | top-4 pairs: {[f'{a} -> {b} ({pairs_t[(a, b)]})' for a, b in TOP4]} | "
+      f"other errors with confidence < 0.9: {len(other_low)}")
+CAUSES = {   # written after reading each clause drawn by the rule above
+    7218: ("overlapping legal functions", "A ban on any transfer without consent (anti-assignment wording); the change-of-control element sits only inside the definition of 'transfer' (merger, indirect interest)."),
+    109: ("context outside the span", "'rights ... under this Section 2.1 are non-transferable, non-assignable': the licence is only referred to by its section number, so the words look like an anti-assignment clause."),
+    2952: ("multi-label reality", "An exclusive licence grant: in substance both Exclusivity and License Grant; single-label Task 1 can credit only one."),
+    139: ("overlapping legal functions", "'Upon any termination ... transfer the Domain Names back': an IP transfer phrased as an on-termination duty, the typical wording of Post-Termination Services."),
+    154: ("context outside the span", "Help to move manufacturing to another maker; the termination trigger that makes it a post-termination service is not in the annotated text."),
+    7226: ("annotation fragment", "An 11-word fragment ('written approval for the Operating Principal to hold a smaller interest') with no minimum-commitment wording left."),
 }
-EX = ERR.set_index("row_id").loc[list(CAUSES)]
-EXT = pd.DataFrame({"row_id": EX.index, "excerpt": [t[:300] + ("..." if len(t) > 300 else "") for t in EX.text], "words": EX.n_words.values,
-                    "true": EX.category.values, "predicted": EX.pred.values, "confidence": EX.confidence.round(3).values,
-                    "P(true class)": EX.p_true.round(3).values, "cause": [CAUSES[r][0] for r in EX.index],
-                    "verified by reading the clause": [CAUSES[r][1] for r in EX.index]})
-pd.set_option("display.max_colwidth", 200)
+assert list(SAMPLE.row_id) == list(CAUSES), "the rule drew different clauses: re-read them and update CAUSES"
+EXT = pd.DataFrame({"row_id": SAMPLE.row_id.values, "true": SAMPLE.category.values, "predicted": SAMPLE.pred.values,
+                    "confidence": SAMPLE.confidence.round(3).values, "words": SAMPLE.n_words.values,
+                    "cause": [CAUSES[r][0] for r in SAMPLE.row_id], "checked by reading the clause": [CAUSES[r][1] for r in SAMPLE.row_id]})
+pd.set_option("display.max_colwidth", 140)
 display(EXT)
-EXT.to_csv(C.RESULTS_DIR / "error_examples_task1.csv", index=False)
-EXT.drop(columns="excerpt").assign(full_text=EX.text.values).to_csv(C.RESULTS_DIR / "error_examples_task1_fulltext.csv", index=False)   # report appendix
+EXT.assign(excerpt=[t[:300] + ("..." if len(t) > 300 else "") for t in SAMPLE.text]).to_csv(C.RESULTS_DIR / "error_examples_task1.csv", index=False)
+EXT.assign(full_text=SAMPLE.text.values).to_csv(C.RESULTS_DIR / "error_examples_task1_fulltext.csv", index=False)
 ''')
 
 code(r'''
-# Common patterns: confused pairs (vs the hypotheses of section 2.2), clause length, contracts, ambiguous clauses
-pairs_t = ERR.groupby(["category", "pred"]).size().sort_values(ascending=False).rename("test clauses").reset_index()
-pairs_t["share of true class"] = [n / (YT == c).sum() for c, n in zip(pairs_t.category, pairs_t["test clauses"])]
-print("Most frequent confusions of Legal-BERT on test:"); display(pairs_t.head(10).round(3))
-pairs_t.to_csv(C.RESULTS_DIR / "legalbert_test_confusions.csv", index=False)
+conf_t = pairs_t.rename("test clauses").reset_index()
+conf_t["share of true class"] = [n / (YT == c).sum() for c, n in zip(conf_t.category, conf_t["test clauses"])]
+print("Most frequent confusions of Legal-BERT on test:"); display(conf_t.head(6).round(3))
+conf_t.to_csv(C.RESULTS_DIR / "legalbert_test_confusions.csv", index=False)
 hyp = pd.read_csv(C.RESULTS_DIR / "confusion_hypotheses.csv")
 hyp["Legal-BERT test errors (true -> hypothesised)"] = [int(((ERR.category == a) & (ERR.pred == b)).sum()) for a, b in zip(hyp["new class"], hyp["likely confused with"])]
 hyp["true clauses"] = [int((YT == a).sum()) for a in hyp["new class"]]
@@ -349,9 +334,7 @@ json.dump({"n_errors": int(len(ERR)), "error_rate_by_length": by_len.to_dict(ori
 interp("eval_errors")
 
 md(r"""
-**Task 2 error analysis** lives in the Task 2 notebook: section 8.1 (error taxonomy over all 102 test contracts, Figure 25;
-per-category table `results/task2_error_taxonomy_per_category.csv`), section 8.2 (ten gold vs predicted examples) and
-section 8.3 (five concrete incorrect or low-quality extractions of the tagger, each with its cause).
+**Task 2 error analysis** is in the Task 2 notebook: §8.1 (taxonomy, Figure 25), §8.2 (ten examples), §8.3 (five errors with causes).
 """)
 
 md(r"""
@@ -397,12 +380,8 @@ LLM_SUM.to_csv(C.RESULTS_DIR / "llm_summary_for_report.csv", index=False)
 
 md(r"""
 ### 7.8 Subgroups: clause length and contract family (best model, with the best classical model for contrast)
-**Contract family** is derived from the contract title by keyword rules applied in this order: *franchise*; *licence / IP*
-(license, licensing, intellectual property); *distribution / supply* (distribut-, supply, reseller, manufactur-); *marketing /
-promotion* (endorsement, sponsorship, promotion, co-branding, marketing, agency, affiliate); *development / collaboration*
-(development, joint venture, collaboration, alliance, cooperation); *services* (service, outsourc-, consult-, hosting,
-maintenance, transportation); otherwise *other*. Only families with ≥ 50 test clauses are reported; smaller ones are merged into
-*other*.
+**Contract family** from title keywords, in order: *franchise*; *licence / IP*; *distribution / supply*; *marketing / promotion*;
+*development / collaboration*; *services*; otherwise *other*. Families with fewer than 50 test clauses are merged into *other*.
 """)
 
 code(r'''
@@ -420,7 +399,7 @@ def family(title):
 fam = test.contract.map(family)
 small = fam.value_counts()[lambda s: s < 50].index
 fam = fam.where(~fam.isin(small), "other")
-if (fam == "other").sum() < 50:      # 'other' itself too small to report -> excluded from the subgroup table
+if (fam == "other").sum() < 50:
     print(f"'other' family has only {(fam == 'other').sum()} test clauses (< 50) and is not reported.")
     fam = fam.where(fam != "other", None)
 sub_rows = []
@@ -448,6 +427,5 @@ interp("eval_limitations")
 
 md(r"""
 ### 7.10 Objectives O1–O6
-The objectives table is at the end of the notebook (section 10), after Part F, because objective O6 depends on the anomaly
-flagging results of section 8.
+The verdicts are in §10, after Part F (O6 depends on §8).
 """)

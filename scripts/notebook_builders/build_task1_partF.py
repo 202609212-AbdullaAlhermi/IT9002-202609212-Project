@@ -3,31 +3,25 @@
 
 md(r"""
 ## 8. PART F — EXTRA CHALLENGING WORK: F1 anomaly flagging ("clauses that read unusually for their type")
-**Goal (tutor's suggestion; the reviewer-support promise of the problem statement).** For a clause *x* and a type *c* — the
-type a review tool believes the clause has (the gold type for evaluation, the predicted type in deployment) — a score
-`score(x, c)` is high when *x* is unlike typical TRAIN clauses of type *c*. A clause is **flagged** when its score exceeds a
-per-type threshold set on **validation** so that **5 %** of genuine validation clauses of that type are flagged.
+*Because §7.5 showed that many errors are confident and sit between neighbouring types, we flag clauses that read unusually for
+their type (the tutor's suggestion).* A score `score(x, c)` is high when clause *x* is unlike the TRAIN clauses of type *c* (gold
+type for evaluation, predicted type in use); a clause is **flagged** above a per-type threshold set so that **5 %** of genuine
+**validation** clauses are flagged.
 
-**Two families of scorers (fit on TRAIN only), kept apart on purpose:**
-* **"Unusual wording" family** — how far the clause is from the training clauses of type *c*:
-  (a) **TF-IDF kNN**: 1 − mean cosine similarity to the 5 most similar TRAIN clauses of type *c* (word vectors);
-  (b) **embedding kNN** with the **fine-tuned** Legal-BERT (seed-42 test model; mean-pooled last layer), and the same with the
-  **non-fine-tuned** Legal-BERT as a contrast (does fine-tuning make the space type-aware?);
-  (c) **class-conditional Mahalanobis distance** on PCA-reduced (50-d) fine-tuned embeddings with a Ledoit-Wolf shrinkage
-  covariance per type (a kNN looks at the nearest neighbours; Mahalanobis at the whole shape of the type's cloud).
-* **"Doubt about the type" family** — (d) **1 − p(c | x)** from the Task 1 Legal-BERT. This is *not* "unusual wording": a clause
-  can be worded very unusually and still be clearly of type *c* (p ≈ 1), and a perfectly normal clause can be doubtful because
-  it sits between two types. It is reported separately so the conclusion is not just "the classifier detects wrong labels".
+**Two families of scorers (fit on TRAIN only):**
+* **"Unusual wording":** (a) **TF-IDF kNN** (1 − mean cosine to the 5 nearest TRAIN clauses of type *c*); (b) **embedding kNN**
+  with the **fine-tuned** Legal-BERT, and with the **non-fine-tuned** one as a contrast; (c) **class-conditional Mahalanobis**
+  distance on PCA-50 fine-tuned embeddings (Ledoit-Wolf covariance).
+* **"Doubt about the type":** (d) **1 − p(c | x)** from the Task 1 model — reported separately, because a clause can be oddly
+  worded yet clearly of type *c*.
 
-**Selection rule (fixed before looking at results).** The headline scorer is the **"unusual wording" scorer with the best mean
-validation AUROC over the two injected-pair proxies** (random and hard wrong types). The doubt score is evaluated with the same
-proxies as a separate family. Only the headline scorer is scored on test through the test-once helper
-(`anomaly_<scorer>`); every other test number in this section is **analysis only** (no choice depends on it).
+**Selection rule (fixed before results):** the headline is the wording scorer with the best mean validation AUROC over the two
+injected-pair proxies; only it is scored on test through the test-once helper (`anomaly_<scorer>`); every other test number is
+analysis only.
 
-**No gold anomaly labels exist in CUAD.** Evaluation uses proxies — **P1** injected wrong-type pairs (random and *hard* =
-one of the 3 types most confused with the true type on validation), **P2** Legal-BERT's own test errors, **P3** the 557
-multi-type clauses — plus an optional blind human review sheet. Representations are computed once by
-`python scripts/anomaly_features.py` (cached in `models/anomaly_cache/`, about 20 s on the GPU).
+**No gold anomaly labels exist.** Proxies: **P1** injected wrong-type pairs (random and *hard* = one of the 3 types most confused
+on validation), **P2** Legal-BERT's own test errors, **P3** the 557 multi-type clauses; plus an optional blind human review.
+Representations are cached by `scripts/anomaly_features.py`.
 """)
 
 code(r'''
@@ -61,8 +55,7 @@ def score_pairs(name, positions, claimed, ambiguous=False):
     X = REPR[name][1] if ambiguous else REPR[name][0]
     return SCORERS[name].score(X[positions], np.asarray(claimed))
 
-# hard alternatives: the 3 types each type is most often confused with on VALIDATION (Legal-BERT), ties/gaps filled by
-# the most similar types by TF-IDF centroid cosine on TRAIN
+# hard alternatives: the 3 types each type is most often confused with on VALIDATION (Legal-BERT)
 vpred = pd.read_csv(C.RESULTS_DIR / "predictions" / "val_legalbert_lr5e-05_s42.csv")
 Xtr = X_TF[POS["train"]]
 cent = {c: (lambda m: m / np.linalg.norm(m))(np.asarray(Xtr[(TRN.category == c).values].mean(0)).ravel()) for c in LABELS}
@@ -182,7 +175,6 @@ interp("anomaly_results")
 
 code(r'''
 %%needs_models models/legalbert_lr5e-05_s42/best
-# Is the headline score just clause length? Spearman correlation with the number of words (genuine test pairs)
 from scipy.stats import spearmanr
 TESTC["head_score"] = gen_test[HEAD]; TESTC["doubt_score"] = gen_test["doubt"]
 TESTC["flag"] = AN.flagged(gen_test[HEAD], TESTC.category.values, THR[HEAD])
@@ -200,11 +192,10 @@ json.dump({"spearman_with_length": len_corr, "test_flag_rate": float(TESTC.flag.
 
 code(r'''
 %%needs_models models/legalbert_lr5e-05_s42/best
-# Blind review sheet (optional, for the student to fill in) of the top flags and 30 random unflagged clauses
 fl = TESTC[TESTC.flag].sort_values("excess", ascending=False)
 groups_ = {c: list(g.sort_values("excess", ascending=False).index) for c, g in fl.groupby("category")}
 TOP = []
-while len(TOP) < 30 and any(groups_.values()):                  # round robin over types -> spread over many types
+while len(TOP) < 30 and any(groups_.values()):
     for c in sorted(groups_, key=lambda c: -fl.loc[groups_[c][0], "excess"] if groups_[c] else 0):
         if groups_[c]:
             TOP.append(groups_[c].pop(0))
@@ -237,13 +228,10 @@ interp("anomaly_inspection")
 # =====================================================================================
 md(r"""
 ## 9. PART F — EXTRA CHALLENGING WORK: F3 LoRA vs full fine-tuning (Task 1)
-**Question.** Can parameter-efficient fine-tuning (LoRA) match full fine-tuning of Legal-BERT on our 27 classes, and what does
-it save? **Set-up (identical to section 5 except the trainable parameters):** same data, split, recipe (batch 16, 5 epochs,
-warm-up 10 %, weight decay 0.01, max length 320, bf16), seeds (42, 43, 44) and metric. LoRA (Hu et al., 2022) freezes the
-pre-trained weights and learns small low-rank updates *W + BA* (rank 16, scaling α = 32, dropout 0.1) for the attention
-**query** and **value** matrices; the classification head is trained fully. Learning rate from {1e-4, 3e-4, 1e-3} on
-validation (seed 42; rule fixed before the runs: best validation macro-F1, ties → smaller lr); seeds 43 and 44 at that lr; the
-test model is seed 42 (`legalbert_lora`, evaluated once: `python scripts/train_lora.py --test`).
+**Question.** Can LoRA (Hu et al., 2022) match full fine-tuning of Legal-BERT, and what does it save? **Set-up:** identical to §5
+(data, recipe, seeds 42–44, metric) except the trainable parameters: rank-16 updates *W + BA* (α = 32, dropout 0.1) on the
+attention **query** and **value** matrices, plus the classification head. Learning rate from {1e-4, 3e-4, 1e-3} on validation
+(ties → smaller); the test model is seed 42 (`legalbert_lora`, evaluated once).
 """)
 
 code(r'''
@@ -308,9 +296,8 @@ PL.savefig(fig, 33, "lora_vs_full"); plt.show()
 interp("lora")
 
 md(r"""
-**LoRA sensitivity (validation only; an extra analysis).** Is the gap to full fine-tuning mainly under-training? Two extra
-runs with seed 42 (`python scripts/train_lora.py --sensitivity`; logged in `results/transformer_lora_sensitivity_*.csv`): (a) the
-chosen lr 1e-3 for **10** epochs, (b) lr **3e-3** for 5 epochs. The tested LoRA model is unchanged.
+**LoRA sensitivity (validation only; extra analysis).** *Because every LoRA run peaked in its last epoch,* two seed-42 runs test
+under-training: lr 1e-3 for **10** epochs and lr **3e-3** for 5. The tested LoRA model is unchanged.
 """)
 
 code(r'''
@@ -345,8 +332,11 @@ OBJ = pd.DataFrame([
     {"objective": "O3", "criterion": "fine-tuned transformer vs best classical vs two prompted LLMs on macro-F1, cost per 1,000 clauses and latency",
      "verdict": "met", "evidence": "task1_comparison_table.csv, task1_paired_bootstraps.csv, llm_cost.json (second LLM = Qwen2.5-3B, deviation D3)"},
     {"objective": "O4", "criterion": "Task 2: Legal-BERT extractor beats the TF-IDF segment baseline (paired CI above 0) and is compared with CUAD's published AUPR",
-     "verdict": "met", "evidence": f"+{t2c['paired_tagger_vs_baseline']['diff']:.3f} [{t2c['paired_tagger_vs_baseline']['ci_low']:+.3f}, "
-                                   f"{t2c['paired_tagger_vs_baseline']['ci_high']:+.3f}]; CUAD comparison in Task 2 section 7 (not like-for-like)"},
+     "verdict": "met" if t2c["paired_tagger_vs_baseline"]["ci_low"] > 0 else "not met",
+     "evidence": f"macro-F1 {t2c['paired_tagger_vs_baseline']['diff']:+.3f} [{t2c['paired_tagger_vs_baseline']['ci_low']:+.3f}, "
+                 f"{t2c['paired_tagger_vs_baseline']['ci_high']:+.3f}], macro-F2 {t2c['paired_tagger_vs_baseline_f2']['diff']:+.3f} "
+                 f"[{t2c['paired_tagger_vs_baseline_f2']['ci_low']:+.3f}, {t2c['paired_tagger_vs_baseline_f2']['ci_high']:+.3f}] "
+                 "(models chosen by validation macro-F2); CUAD comparison in Task 2 section 7 (not like-for-like)"},
     {"objective": "O5", "criterion": "(exploratory) recall >= 0.70 for every Task 1 class on test",
      "verdict": "not met", "evidence": "results/objective_O5_legalbert.json (Legal-BERT below 0.70: Non-Transferable License, Change Of Control)"},
     {"objective": "O6", "criterion": "(Part F) best anomaly scorer detects injected wrong-type clauses with AUROC CI above 0.5; human part only if the blind review is done",
@@ -362,18 +352,12 @@ OBJ.to_csv(C.RESULTS_DIR / "objectives.csv", index=False)
 
 md(r"""
 ## 11. DEMO — classify any clause and flag it if it reads unusually
-Paste any clause into `MY_CLAUSES`. For the same clauses, **side by side**: the three most likely types with probabilities from
-the best classical model (TF-IDF character n-grams + logistic regression, refit here from its saved configuration in a few
-seconds) and from the fine-tuned Legal-BERT, plus the Part F1 flag saying whether the clause reads unusually for each model's
-predicted type (threshold: 5 % of genuine validation clauses). Everything is loaded from saved files, so this group runs on its own.
-**Without `models/`** (e.g. on Colab) the logistic regression still runs live; the Legal-BERT columns and the flags then show
-the **saved output of the real run** for clauses the demo has seen before (`results/demo_cache.json`), and the table says so
-in its `source` column.
+Paste clauses into `MY_CLAUSES`. Side by side: the top-3 types from the best classical model (refit live in seconds) and from
+Legal-BERT, plus the Part F1 flag for each model's predicted type. Without `models/` the classical model still runs live and the
+Legal-BERT columns show the saved output of the real run (`source` column).
 """)
 
 code(r"""
-# DEMO setup: refit the best classical model (seconds, no GPU) and, if models/ is present, load the saved Legal-BERT,
-# the cached training embeddings and the validation thresholds of the anomaly flag
 import time, json
 from sklearn.feature_extraction.text import TfidfVectorizer as _TV2
 from sklearn.linear_model import LogisticRegression as _LR2
@@ -381,7 +365,6 @@ from sklearn.pipeline import make_pipeline as _mp
 from src.preprocess import clean_text as _clean, preprocess_for_transformer
 from src import common as C
 _tr = (df.split == "train").values; _va = (df.split == "validation").values
-# best classical model, refit from its saved test-once configuration (identical predictions to the evaluated model)
 _cfg = json.loads(pd.read_csv(C.RESULTS_DIR / "test_eval_log.csv").set_index("model").loc["tfidf_logreg", "config"])
 demo_lr = _mp(_TV2(analyzer="char_wb", preprocessor=lambda s_: _clean(s_, _cfg["preprocessing"]), lowercase=False, ngram_range=(3, 6),
                    min_df=int(_cfg["min_df"]), max_df=float(_cfg["max_df"]), sublinear_tf=True),
@@ -419,7 +402,7 @@ def classify(clauses):
         rest = [{"flag (LogReg type)": fl, "Legal-BERT: top 3": top3(r, demo_labels), "flag (Legal-BERT type)": fb}
                 for fl, r, fb in zip(flag([lr_cls[i] for i in PL_.argmax(1)]), P, flag([demo_labels[i] for i in P.argmax(1)]))]
         for t, r in zip(clauses, rest):
-            C.demo_cache_put("task1", t, r)            # lets the demo show this real output where models/ is absent
+            C.demo_cache_put("task1", t, r)
         source = ["live"] * len(clauses)
     else:
         na = "n/a (needs models/)"
@@ -439,7 +422,7 @@ MY_CLAUSES = [
     "In no event shall either party be liable for any indirect, incidental or consequential damages, and each party's total "
     "liability shall not exceed the fees paid in the twelve months before the claim.",
     "Either party may terminate this Agreement for any reason upon sixty (60) days' prior written notice to the other party.",
-    "South Dakota",                                     # a fragment, as found among the top anomaly flags
+    "South Dakota",
 ]
 t0 = time.perf_counter(); classify(MY_CLAUSES); print(f"({time.perf_counter() - t0:.2f} s)")
 """)

@@ -8,7 +8,7 @@ The report, video and supporting documents are in the Moodle submission.
 - `notebooks/202609212_Task1.ipynb` — Task 1, clause-type classification (27 classes): data, preprocessing, classical models,
   Legal-BERT and the BERT-base ablation, the LEDGAR comparison, evaluation, Part F1 (anomaly flagging), Part F3 (LoRA), DEMO.
 - `notebooks/202609212_Task2.ipynb` — Task 2, clause extraction from whole contracts: baseline, Legal-BERT tagger, CUAD
-  comparison, error analysis, Part F2 (extract → verify → flag pipeline), DEMO.
+  comparison, error analysis, Part F2 (extract → verify-and-rank → flag pipeline), DEMO.
 - `notebooks/202609212_LLM.ipynb` — Task 1 by prompting two local LLMs: prompt versions, output parser, cost and latency, DEMO.
 
 The notebooks are saved with the outputs of the real run. Heavy steps have switches (`RETRAIN = False`, `RERUN = False`,

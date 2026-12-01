@@ -1,0 +1,23 @@
+{
+  "theta_inside": 0.3,
+  "theta_begin": 0.3,
+  "min_tokens": 10,
+  "criterion": "validation macro-F2 @ IoU 0.5, ties -> higher recall",
+  "per_category_split_half": [
+    {
+      "tuned on half": 0,
+      "scored on half": 1,
+      "global macro-F2": 0.6002759251542593,
+      "per-category macro-F2": 0.6129280150075065,
+      "categories with >= 10 spans (tuned)": 22
+    },
+    {
+      "tuned on half": 1,
+      "scored on half": 0,
+      "global macro-F2": 0.5220710105053326,
+      "per-category macro-F2": 0.5059775627679436,
+      "categories with >= 10 spans (tuned)": 23
+    }
+  ],
+  "use_per_category": false
+}

@@ -38,26 +38,18 @@ md(r"""
 **Dataset.** CUAD v1 — Contract Understanding Atticus Dataset (Hendrycks, Burns, Chen & Ball, 2021; CC BY 4.0).
 Official page: https://www.atticusprojectai.org/cuad · data and code: https://github.com/TheAtticusProject/cuad
 
-**Question.** Can a small instruction-tuned language model, with no training at all, classify contract clauses into our 27
-categories — and how does it compare with the fine-tuned Legal-BERT of notebook 1 on macro-F1, cost and latency?
+**Question.** Can a small instruction-tuned model, with no training, sort clauses into our 27 categories — and how does it
+compare with the fine-tuned Legal-BERT of notebook 1 on macro-F1, cost and latency?
 
-**Models (both run locally on the GPU with the `transformers` library, bf16, each with its own chat template):**
-- primary — `Qwen/Qwen2.5-1.5B-Instruct` (Apache-2.0);
-- second — `Qwen/Qwen2.5-3B-Instruct` (Qwen Research Licence). The planned second model, `meta-llama/Llama-3.2-3B-Instruct`,
-  is gated and was not accessible from this machine; the fallback is deviation **D3** in the report.
+**Models** (local GPU, bf16, own chat templates): `Qwen/Qwen2.5-1.5B-Instruct` (Apache-2.0) and `Qwen/Qwen2.5-3B-Instruct`
+(Qwen Research Licence). The planned `meta-llama/Llama-3.2-3B-Instruct` is gated and was not accessible (deviation **D3**).
+These are *small open* models used without training, so their scores are a **lower bound** for prompting.
 
-**Important framing.** These are *small open* models (1.5 B and 3 B parameters) used without any training. Their scores are
-a **lower bound for what prompting can do**, not a statement about large hosted LLMs.
-
-**Protocol (test set stays clean).** Three prompt versions per model are run on the full **validation** set; the version
-with the best validation macro-F1 is chosen per model and run **once** on the 1,444 test clauses through the test-once
-helper (`results/test_eval_log.csv`). Decoding is greedy (deterministic).
+**Protocol.** Three prompt versions per model on **validation**; the best per model runs **once** on the 1,444 test clauses.
 
 ### How to run
-- Top to bottom. The long generation runs are done by `scripts/run_llm.py` and saved in `results/llm/`; with
-  `RERUN = False` (default) the notebook parses the saved raw outputs, so it re-runs in a few minutes. The test outputs and
-  latency measurements are produced by the same script on the first run (or when missing).
-- Google Colab: set the GitHub URL in the first cell; a GPU runtime is needed for the model cells.
+Top to bottom. Long generation runs come from `scripts/run_llm.py` (saved in `results/llm/`); with `RERUN = False` the notebook
+parses them and runs in minutes.
 """)
 
 md(COLAB_MD)
@@ -71,18 +63,15 @@ code(r'''
 import sys, os, json, platform, subprocess, importlib, time, warnings, inspect
 from pathlib import Path
 IN_COLAB = "google.colab" in sys.modules or os.environ.get("IT9002_SIMULATE_COLAB") == "1"
-# The project folder = the first folder, going upwards, that contains project_info.json (works from notebooks/, from the
-# project folder and on Colab, where the cell above has moved into the project).
 ROOT = next(d for d in [Path.cwd(), *Path.cwd().parents] if (d / "project_info.json").exists())
 os.chdir(ROOT); sys.path.insert(0, str(ROOT))
-warnings.filterwarnings("ignore", message="IProgress not found")
 
 from src import common as C, llm as L, plotting as PL
 for mod in (C, L, PL):
     importlib.reload(mod)
+C.quiet()
 import numpy as np, pandas as pd, torch, transformers, sklearn
 import matplotlib.pyplot as plt
-transformers.logging.set_verbosity_error()
 C.set_seed(42); PL.setup_style()
 INFO = C.load_project_info()
 print(f"Student: {INFO['STUDENT_NAME']} | ID: {INFO['STUDENT_ID']} | {INFO['COURSE_CODE']} {INFO['COURSE_NAME']}")
@@ -90,7 +79,7 @@ print("Dataset:", INFO["DATASET_URL"], "|", INFO["DATASET_CODE_URL"])
 print(f"Python {platform.python_version()} | torch {torch.__version__} | transformers {transformers.__version__} | "
       f"scikit-learn {sklearn.__version__} | GPU: {torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'none'}")
 
-C.ensure_data(INFO["GITHUB_URL"])   # frozen CSVs + raw CUAD: present, from GitHub, or rebuilt; checksums verified
+C.ensure_data(INFO["GITHUB_URL"])
 C.register_needs_models()
 df = C.load_clauses()
 LABELS = sorted(df.category.unique()); ROBUST = C.robust_labels(df)
@@ -105,9 +94,8 @@ print(f"{len(LABELS)} classes | train {len(train):,} / validation {len(val):,} /
 # =====================================================================================
 md(r"""
 ## 1. The two models: identity, size, licence and context length
-Read from the files actually loaded (model card front matter, `config.json`, and the parameter count of the loaded
-weights, saved by `scripts/run_llm.py` in `results/llm/run_meta.json`). First, the access check for the planned Llama model
-(configuration file only; no token is ever requested or stored).
+Read from the model cards, `config.json` and the loaded weights (`results/llm/run_meta.json`), after an access check for the
+planned Llama model (no token is requested or stored).
 """)
 
 code(r'''
@@ -143,38 +131,32 @@ interp("models")
 # =====================================================================================
 md(r"""
 ## 2. Prompt versions
-Every prompt has a fixed **system message** (role: contract lawyer), the list of the 27 category names (alphabetical),
-the clause between triple quotes (never truncated) and the instruction *"Answer with exactly one category name from the
-list, copied exactly, and nothing else."* The three versions differ in how much the model is told about the categories:
+Every prompt = a fixed **system message** (role: contract lawyer) + the 27 category names (alphabetical) + the clause in
+triple quotes + *"Answer with exactly one category name from the list, copied exactly, and nothing else."*
+The versions differ only in what the model is told about the categories (table below, with the validation result of §5);
+the chosen **v2** is printed in full.
 
-| version | content |
-|---|---|
-| v1 | zero-shot, category **names only** |
-| v2 | zero-shot, names + a **one-line description** of each category (adapted and shortened from the official CUAD category descriptions, `data/raw/category_descriptions.csv`) |
-| v3 | **few-shot**: names + **one TRAIN clause per category** as an example |
+**Input preprocessing: none.** The raw clause is used, never truncated: words such as *not*, *unless* or a capitalised
+defined term carry meaning the model can use.
 
-**Few-shot example rule (deterministic, TRAIN only):** for each category, the training clause of 15–80 words (so no
-example has to be cut) whose TF-IDF vector is closest (cosine) to the category's TF-IDF centroid — its most *typical*
-short clause. The exact prompts are saved in `results/llm_prompts.json` (with `{CLAUSE}` as placeholder).
+**Few-shot examples (v3, TRAIN only, deterministic):** per category, the training clause of 15–80 words closest (TF-IDF
+cosine) to the category centroid. All prompts: `results/llm_prompts.json`; examples: `results/llm_fewshot_examples.csv`.
 """)
 
 code(r'''
 EX = pd.read_csv(C.RESULTS_DIR / "llm_fewshot_examples.csv")
 EXAMPLES = dict(zip(EX.category, EX.text))
 assert set(EX.row_id) <= set(train.row_id), "few-shot examples must come from TRAIN"
-display(EX[["category", "n_words", "cosine_to_centroid", "text"]].assign(text=EX.text.str[:110] + "...").round(3))
 PROMPTS = json.load(open(C.RESULTS_DIR / "llm_prompts.json"))
-for v in ["v1", "v2"]:
-    print(f"===== {v}: {PROMPTS[v]['description']} =====")
-    for m in PROMPTS[v]["messages"]:
-        print(f"[{m['role']}]\n{m['content']}\n")
-v3_user = PROMPTS["v3"]["messages"][1]["content"]
-print("===== v3 (user message, middle part shortened) =====")
-print(v3_user[:1400], "\n[...]\n", v3_user[-500:])
+vs = pd.read_csv(C.RESULTS_DIR / "llm_validation_summary.csv").pivot(index="version", columns="model", values="macro-F1")
+display(pd.DataFrame({"what the model is told": ["category names only", "names + one-line description (from CUAD's definitions)",
+                                                  "names + one TRAIN example per category"]}, index=["v1", "v2", "v3"])
+        .join(vs.add_prefix("validation macro-F1, ").round(3)))
+for m in PROMPTS["v2"]["messages"]:
+    print(f"[{m['role']}]\n{m['content']}\n")
 ''')
 
 code(r'''
-# Prompt length in tokens (both models share the same Qwen2.5 tokenizer) and its effect on speed
 from transformers import AutoTokenizer
 toks = {k: AutoTokenizer.from_pretrained(m) for k, m in MODELS.items()}
 assert toks["qwen25_1p5b"].get_vocab() == toks["qwen25_3b"].get_vocab(), "different tokenizers"
@@ -195,36 +177,28 @@ display(TOKENS.round(1))
 # =====================================================================================
 md(r"""
 ## 3. Output-to-label conversion (one documented function)
-The model answers in free text, so its answer must be converted into one of the 27 labels. `L.parse_label` applies four
-rules in order: **exact** match of the first line (after removing a leading "Category:" and quotes) → **normalised** match
-(case and punctuation ignored, "intellectual property" = "ip") → **contained**: label names found as whole words anywhere
-in the answer, where an occurrence inside a longer one is discarded (the longest name wins), accepted only if all remaining
-occurrences name **one** label → otherwise **INVALID**, counted as wrong for every class (it can never be a correct
-prediction). Label names that contain or overlap other names (e.g. *Joint Ip Ownership* / *Ip Ownership Assignment*,
-*License Grant* / *Non-Transferable License*, *Non-Compete* / *Competitive Restriction Exception*) are handled by the
-"one label only" rule and tested on hand-made cases below (`tests/test_llm_parser.py`).
+`L.parse_label` (`src/llm.py`) turns the free-text answer into a label with four rules in order: **exact** match of the first
+line → **normalised** match (case and punctuation ignored) → **contained**: label names found as whole words, longest name
+wins, accepted only if they name **one** label → otherwise **INVALID**, counted as wrong. Overlapping names (*Joint Ip
+Ownership* / *Ip Ownership Assignment*) are covered by 20 hand-made test cases (`tests/test_llm_parser.py`).
 """)
 
 code(r'''
-print(inspect.getsource(L.parse_label))
 sys.path.insert(0, str(ROOT / "tests"))
 import test_llm_parser as TP
 importlib.reload(TP)
 cases = pd.DataFrame([{"model answer": o, "expected": e, "parsed": L.parse_label(o, LABELS)[0], "rule": L.parse_label(o, LABELS)[1],
                        "ok": L.parse_label(o, LABELS) == (e, r)} for o, e, r in TP.CASES])
-display(cases)
 TP.test_cases(); TP.test_longest_name_wins()
-print(f"All {len(cases)} hand-made cases + 3 longest-name cases pass.")
+display(cases.head(8))
+print(f"All {len(cases)} hand-made cases (first 8 shown) + 3 longest-name cases pass.")
 ''')
 
 # =====================================================================================
 md(r"""
 ## 4. Running the prompts on validation
-Before the full runs, 20 validation clauses were timed per model and version (`python scripts/run_llm.py --benchmark`)
-to project the total time. The full runs use batches with **left padding** (32 clauses per batch for v1/v2, 8 for the
-long few-shot prompt), sorted by prompt length, **greedy decoding** (`do_sample=False`; the models' default sampling
-settings — temperature 0.7, top-p 0.8 and a repetition penalty — are switched off), at most 24 new tokens, and write every
-batch to `results/llm/<model>_<version>_validation.csv` so a crash can resume.
+A 20-clause benchmark projected the run time first. Full runs: left-padded batches (32; 8 for v3) sorted by length, **greedy
+decoding** (the models' default sampling switched off), at most 24 new tokens, every batch saved so a crash can resume.
 """)
 
 code(r'''
@@ -302,13 +276,12 @@ PL.savefig(fig, 26, "llm_validation_versions"); plt.show()
 ''')
 
 code(r'''
-# What do the invalid outputs look like? (validation)
 for key in MODELS:
     for v in VERSIONS:
         raw, rule = VAL_RAW[(key, v)], pd.Series(VAL_RULE[(key, v)], index=VAL_RAW[(key, v)].index)
         bad = raw[rule.values == "ambiguous"].output.tolist() + raw[rule.values == "no label"].output.tolist()
         if bad:
-            top = pd.Series([b.strip()[:70] for b in bad]).value_counts().head(5)
+            top = pd.Series([b.strip()[:70] for b in bad]).value_counts().head(3)
             print(f"{NICE[key]} {v}: {len(bad)} invalid ({(rule == 'ambiguous').sum()} name two labels, {(rule == 'no label').sum()} name none). Most frequent:")
             for t_, n_ in top.items():
                 print(f"     {n_:>3} x  {t_!r}")
@@ -319,13 +292,9 @@ interp("validation")
 # =====================================================================================
 md(r"""
 ## 6. Optional analysis (VALIDATION ONLY): constrained label scoring
-*Clearly an extra analysis; it is not used to choose anything and it is not run on test.* How much of the gap to the
-fine-tuned model is caused by **invalid or off-list answers** rather than by not knowing the category? Instead of letting
-the model write freely, we compute for every clause the log-probability that the model's answer is **exactly** each of the
-27 label names followed by its end-of-turn token (`L.Runner.label_scores`; the prompt is encoded once and shared by the 27
-candidates) and pick the most probable label. This can never be invalid. We also report a *hybrid*: free generation, with
-only the invalid answers replaced by the constrained choice. Run with the chosen prompt of each model
-(`python scripts/run_llm.py --constrained <model> <version>`).
+*Extra analysis, not used for any choice, not run on test.* Is the gap to fine-tuning caused by off-list answers? For each
+clause we score the log-probability of each of the 27 label names as the full answer (`L.Runner.label_scores`) and take the
+best, which can never be invalid; a *hybrid* replaces only the invalid free answers.
 """)
 
 code(r'''
@@ -356,12 +325,9 @@ interp("constrained")
 
 md(r"""
 ### 6.2 Optional analysis (VALIDATION ONLY): retrieval few-shot prompt v4 (Qwen2.5-3B only)
-*An extra analysis, not used for any choice and never run on test.* Why did the fixed few-shot
-block (v3) hurt? v3 shows one *typical* example of every category — 27 examples, about 1,900 tokens, mostly unrelated to the
-clause at hand. Prompt **v4** keeps the v2 descriptions and adds only the **3 most similar TRAIN clauses** (TF-IDF cosine,
-`L.Retriever`; each shortened to its first 80 words) with their labels, so the examples are few, short and relevant.
-Run with `python scripts/run_llm.py --retrieval` (the GPU was shared with the LEDGAR training job during this run, so its
-speed is not comparable). **The tested model stays v2** whatever the result, because the prompt choice was made before.
+*Extra analysis, not used for any choice, never run on test.* *Because §5 showed that the fixed 27-example block (v3) hurt,*
+prompt **v4** keeps the v2 descriptions and adds only the **3 most similar TRAIN clauses** (TF-IDF cosine, first 80 words each).
+**The tested model stays v2** whatever the result (the choice was made before). Its speed is not comparable (shared GPU).
 """)
 
 code(r'''
@@ -398,10 +364,9 @@ else:
 ''')
 
 code(r'''
-# How much of v4 is retrieval? Two baselines WITHOUT any LLM, using exactly the same retriever and neighbours (validation only)
 if v4f.exists():
     nn1 = np.array([l[0] for l in nb_lab])
-    def vote(labels):                                   # majority of the 3 neighbours; no majority -> nearest neighbour
+    def vote(labels):
         c = pd.Series(labels).value_counts()
         return c.index[0] if c.iloc[0] > 1 else labels[0]
     nn3 = np.array([vote(l) for l in nb_lab])
@@ -431,10 +396,8 @@ interp("retrieval")
 # =====================================================================================
 md(r"""
 ## 7. Test evaluation (once per model)
-The chosen version of each model is run on the 1,444 test clauses (`scripts/run_llm.py --test`, only if its outputs are not
-yet saved) and scored **once** through `C.test_once` (model names `qwen25_1p5b_<version>`, `qwen25_3b_<version>`).
-Confidence intervals resample **contracts** (93 test contracts; point estimate over all 27 classes, each resample averages
-over the classes present in it). Paired bootstraps compare models on the same resampled contracts.
+*Because v2 was best on validation for both models (§5),* v2 of each model is scored **once** on the 1,444 test clauses
+(`C.test_once`). CIs resample the 93 test **contracts**; paired bootstraps compare models on the same resamples.
 """)
 
 code(r'''
@@ -486,6 +449,8 @@ interp("test")
 # =====================================================================================
 md(r"""
 ## 8. Which classes do the prompted models handle, and which do they confuse?
+**Population and selection:** all 1,444 test clauses (no sampling). Per-class results are shown for every class; confusions
+are ranked by frequency, so the most common mistakes are shown, not hand-picked ones.
 """)
 
 code(r'''
@@ -502,7 +467,8 @@ for key in MODELS:
 best_key = max(MODELS, key=lambda k: TEST_RES[k]["macro_f1"])
 pc = pc.sort_values(f"{NICE[best_key]} F1")
 pc.to_csv(C.RESULTS_DIR / "llm_per_class.csv")
-display(pc.round(3))
+print("Per-class F1, the 6 hardest and 6 easiest classes for the 3B model (all 27: results/llm_per_class.csv)")
+display(pd.concat([pc.head(6), pc.tail(6)]).round(3))
 ''')
 
 code(r'''
@@ -533,18 +499,16 @@ for key, num in [("qwen25_1p5b", 27), ("qwen25_3b", 28)]:
 ''')
 
 code(r'''
-# Most frequent confusions of each model on test, and where the predictions pile up
 for key in MODELS:
     cmx = CM[key]
     pairs_ = [(t, p, int(cmx.loc[t, p])) for t in LABELS for p in LABELS + [L.INVALID] if t != p and cmx.loc[t, p] > 0]
-    top = pd.DataFrame(pairs_, columns=["true", "predicted", "clauses"]).sort_values("clauses", ascending=False).head(8)
+    top = pd.DataFrame(pairs_, columns=["true", "predicted", "clauses"]).sort_values("clauses", ascending=False).head(5)
     print(f"--- {NICE[key]} ({CHOICE[key]['version']}): most frequent confusions ---"); display(top.reset_index(drop=True))
     over = pd.Series(TEST_PRED[key]).value_counts().head(5)
     print("Most predicted labels:", {k: f"{v} predicted / {int((yt == k).sum())} true" for k, v in over.items()})
 ''')
 
 code(r'''
-# How much do descriptions / few-shot examples help per class? (validation, both models: F1 per version)
 rows = []
 for key in MODELS:
     for v in VERSIONS:
@@ -562,18 +526,14 @@ interp("perclass")
 # =====================================================================================
 md(r"""
 ## 9. Latency, throughput, memory and cost per 1,000 clauses
-All timings were measured on this machine (RTX 5080 16 GB for GPU models; the CPU for TF-IDF). **Latency** = one clause at a
-time (batch size 1), on the same 100 validation clauses for every model (median and 95th percentile). **Throughput** = the
-batched test run. **Cost per 1,000 clauses** = GPU (or CPU) seconds per clause × 1,000 / 3,600 × an hourly price.
+Measured on this machine (RTX 5080 16 GB; CPU for TF-IDF). **Latency** = batch size 1 on the same 100 validation clauses
+(median, 95th percentile); **throughput** = the batched test run; **cost per 1,000 clauses** = seconds per clause × 1,000 /
+3,600 × hourly price.
 
-**Price assumption (stated, not measured).** Primary source: Amazon Web Services, *Amazon EC2 On-Demand Pricing*
-(https://aws.amazon.com/ec2/pricing/on-demand/), Linux, US East (N. Virginia), read on **2026-10-22** (values taken from the
-page's published price file, publication date 2026-10-15): **g6.xlarge** (1 × NVIDIA L4, 4 vCPU, 16 GiB) **$0.8048 per hour**
-for every GPU model, and **c7i.xlarge** (4 vCPU, 8 GiB) **$0.1785 per hour** for TF-IDF. Cross-checks, also read on 2026-10-22:
-Holori AWS price calculator (https://calculator.holori.com/aws/ec2/g6.xlarge/us-east-1 and …/c7i.xlarge/us-east-1, pages
-"last updated Oct 21, 2026") and DoiT (https://www.doit.com/compute/spot/us-east-1/g6.xlarge) give the same figures. All
-sources are recorded in `results/llm_price_sources.json`. API fee = 0 (local models). **Assumption:** the L4 is a different
-GPU from the RTX 5080 we measured on, so the cost is an order-of-magnitude comparison on **one common basis**, not a quote.
+**Price assumption (stated, not measured):** AWS *EC2 On-Demand Pricing* (https://aws.amazon.com/ec2/pricing/on-demand/), Linux,
+US East, read **2026-10-22**: **g6.xlarge** (1 × NVIDIA L4) **$0.8048/h** for every GPU model, **c7i.xlarge** **$0.1785/h** for
+TF-IDF; Holori and DoiT give the same figures (sources in `results/llm_price_sources.json`). API fee 0 (local models). The L4
+is not the GPU we measured on, so this is an order-of-magnitude comparison on **one common basis**, not a quote.
 """)
 
 code(r'''
@@ -582,21 +542,20 @@ GPU_PRICE, CPU_PRICE = PRICES["primary"]["g6.xlarge"]["usd_per_hour"], PRICES["p
 PRICE_SOURCE = {"primary": PRICES["primary"]["url"], "gpu_instance": "g6.xlarge (1x NVIDIA L4)", "cpu_instance": "c7i.xlarge",
                 "read_on": PRICES["read_on"], "cross_checks": [c["url"] for c in PRICES["cross_checks"]]}
 print(f"Prices (AWS on-demand, us-east-1, read {PRICES['read_on']}): GPU ${GPU_PRICE}/h, CPU ${CPU_PRICE}/h")
-LAT_SAMPLE = val.sample(100, random_state=42)          # the same 100 clauses as scripts/run_llm.py --latency
+LAT_SAMPLE = val.sample(100, random_state=42)
 for key in MODELS:
     v = CHOICE[key]["version"]
     if not (LLM_DIR / f"latency_{key}_{v}.json").exists():
         subprocess.run([sys.executable, "scripts/run_llm.py", "--latency", key, v], check=True)
 LAT = {key: json.load(open(LLM_DIR / f"latency_{key}_{CHOICE[key]['version']}.json")) for key in MODELS}
 
-# Legal-BERT (Task 1 test model): batch-1 latency on the same clauses + batched throughput from the logged test inference
 from transformers import AutoModelForSequenceClassification
 from src.preprocess import preprocess_for_transformer
 from src.finetune import RECIPE as FT_RECIPE
 lb_dir = ROOT / "models" / "legalbert_lr5e-05_s42" / "best"
 budget = pd.read_csv(C.RESULTS_DIR / "compute_budget.csv")
 lb_tp = budget[(budget.model == "legalbert") & (budget.stage == "inference_test_gpu")].seconds.iloc[0] / len(test)
-if not (LLM_DIR / "latency_legalbert.json").exists() and lb_dir.exists() and torch.cuda.is_available():   # measured once
+if not (LLM_DIR / "latency_legalbert.json").exists() and lb_dir.exists() and torch.cuda.is_available():
     lb_tok = AutoTokenizer.from_pretrained(lb_dir); lb = AutoModelForSequenceClassification.from_pretrained(lb_dir).to("cuda").eval()
     torch.cuda.reset_peak_memory_stats(); secs = []
     with torch.no_grad():
@@ -615,7 +574,6 @@ if not (LLM_DIR / "latency_legalbert.json").exists() and lb_dir.exists() and tor
 else:
     LAT_LB = json.load(open(LLM_DIR / "latency_legalbert.json"))
 
-# TF-IDF + LogReg (best classical): rebuilt with the selected configuration, checked against its saved test predictions
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
@@ -628,7 +586,7 @@ pipe.fit(train.text, train.category)
 t0 = time.perf_counter(); cl_test_pred = pipe.predict(test.text); tp_now = (time.perf_counter() - t0) / len(test)
 print("Rebuilt TF-IDF + LogReg reproduces its saved test predictions:", bool((cl_test_pred == REF["TF-IDF + LogReg (best classical)"]).all()))
 cl_file = LLM_DIR / "latency_tfidf_logreg.json"
-if not cl_file.exists():                          # measured once, then re-used so a re-run does not change the reported numbers
+if not cl_file.exists():
     secs = []
     for t in LAT_SAMPLE.text:
         t0 = time.perf_counter(); pipe.predict([t]); secs.append(time.perf_counter() - t0)
@@ -642,7 +600,6 @@ meta = json.load(open(LLM_DIR / "run_meta.json"))
 train_s = {r.model: r.seconds for r in budget[budget.stage == "train_final"].drop_duplicates("model").itertuples()}
 rows = []
 def add(model, kind, tput_s, lat, peak, train_seconds, price, f1, params):
-    # headline: batched cost; batch-1 cost and latency are extra columns
     rows.append({"model": model, "device": kind, "macro-F1 (test)": f1,
                  "cost per 1,000 clauses USD (batched)": tput_s * 1000 / 3600 * price,
                  "throughput clauses/s (batched)": 1 / tput_s,
@@ -663,7 +620,6 @@ with pd.option_context("display.float_format", lambda x: f"{x:.6g}"):
 json.dump({"price_assumption": {"gpu_usd_per_hour": GPU_PRICE, "cpu_usd_per_hour": CPU_PRICE, **PRICE_SOURCE,
                                 "note": "timings measured on an RTX 5080 (GPU) / local CPU; price of a comparable cloud instance applied"},
            "api_fee": 0, "rows": COST.to_dict(orient="records")}, open(C.RESULTS_DIR / "llm_cost.json", "w"), indent=2, default=float)
-# log the latency measurements once in the compute budget
 if not (budget.stage == "latency_batch1").any():
     new = [{"timestamp": pd.Timestamp.now().isoformat(timespec="seconds"), "model": r["model"], "stage": "latency_batch1",
             "seconds": round(r["latency median ms (batch 1)"] / 1000 * 100, 3), "device": r["device"],
@@ -697,14 +653,11 @@ interp("discussion")
 # =====================================================================================
 md(r"""
 ## 11. DEMO — classify clauses with the chosen prompt of each model
-Four clauses: one written for the demo (paste any clause into `MY_CLAUSE`) and three validation clauses. Each model is
-loaded once, answers with its chosen prompt version, and the answer is converted by `L.parse_label`. On Colab the two
-models are downloaded from Hugging Face the first time (about 9 GB together). Without a GPU the cell shows the saved answers
-of the real run instead and says so.
+One clause written for the demo (paste any clause into `MY_CLAUSE`) and three validation clauses (one per class, drawn with
+the project seed 42). Each model answers with its chosen prompt. Without a GPU the saved answers of the real run are shown.
 """)
 
 code(r'''
-# DEMO setup: the chosen prompt versions and the few-shot examples, loaded from saved files (lets this group run on its own)
 CHOICE = json.load(open(C.RESULTS_DIR / "llm_choice.json"))
 EX = pd.read_csv(C.RESULTS_DIR / "llm_fewshot_examples.csv"); EXAMPLES = dict(zip(EX.category, EX.text))
 ''')
@@ -713,7 +666,7 @@ code(r'''
 MY_CLAUSE = ("Neither party shall, during the term of this Agreement and for one year thereafter, directly or indirectly "
              "solicit for employment any employee of the other party without its prior written consent.")
 demo = pd.concat([pd.DataFrame([{"text": MY_CLAUSE, "category": "(written for the demo)"}]),
-                  val.groupby("category").head(1).sample(3, random_state=7)[["text", "category"]]], ignore_index=True)
+                  val.groupby("category").head(1).sample(3, random_state=42)[["text", "category"]]], ignore_index=True)
 if torch.cuda.is_available():
     for key in MODELS:
         v = CHOICE[key]["version"]; t0 = time.perf_counter()
@@ -721,7 +674,7 @@ if torch.cuda.is_available():
         outs = r.generate([r.render(L.build_messages(v, t, LABELS, EXAMPLES)) for t in demo.text])
         demo[f"{NICE[key]} ({v})"] = [f"{L.parse_label(o, LABELS)[0]}   <- '{o.strip()[:40]}'" for o in outs]
         for t, ans in zip(demo.text, demo[f"{NICE[key]} ({v})"]):
-            C.demo_cache_put(f"llm_{key}_{v}", t, ans)     # lets the demo show this real output without a GPU
+            C.demo_cache_put(f"llm_{key}_{v}", t, ans)
         r.free()
         print(f"{NICE[key]}: loaded and answered 4 clauses in {time.perf_counter() - t0:.1f} s")
     pd.set_option("display.max_colwidth", 90)

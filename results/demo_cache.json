@@ -27,31 +27,31 @@
     "Anti-Assignment",
     104,
     197,
-    0.9661387205123901
+    0.9609612226486206
    ],
    [
     "Cap On Liability",
     198,
     334,
-    0.9819785952568054
+    0.9798461198806763
    ],
    [
     "Governing Law",
     0,
     103,
-    0.9667161703109741
+    0.9583286046981812
    ],
    [
     "License Grant",
     335,
     432,
-    0.9319577217102051
+    0.9065369963645935
    ],
    [
     "Non-Transferable License",
     335,
     432,
-    0.9743756651878357
+    0.9510674476623535
    ]
   ],
   "62e7e92925ca34aa": [],
@@ -60,151 +60,187 @@
     "Anti-Assignment",
     10085,
     10285,
-    0.9465177059173584
+    0.7450907826423645
    ],
    [
     "Anti-Assignment",
     21306,
     21538,
-    0.9684066772460938
+    0.9672428369522095
+   ],
+   [
+    "Exclusivity",
+    1806,
+    1923,
+    0.6386400461196899
    ],
    [
     "Exclusivity",
     1926,
-    2084,
-    0.9884657263755798
+    2265,
+    0.7069219350814819
    ],
    [
     "Exclusivity",
     2847,
-    3363,
-    0.9870360493659973
+    3394,
+    0.9540102481842041
    ],
    [
     "Exclusivity",
     4009,
     4174,
-    0.9854467511177063
+    0.9822592735290527
    ],
    [
     "Exclusivity",
     6228,
     6574,
-    0.9890895485877991
+    0.9849063158035278
    ],
    [
     "Expiration Date",
     1490,
     1763,
-    0.9234938621520996
+    0.9480756521224976
    ],
    [
     "Governing Law",
     22918,
     23170,
-    0.9637611508369446
+    0.9567667841911316
    ],
    [
     "Insurance",
-    15170,
+    15166,
     15639,
-    0.9655228853225708
+    0.951746940612793
    ],
    [
     "Ip Ownership Assignment",
     3395,
     3637,
-    0.7609882354736328
+    0.6619361042976379
    ],
    [
     "Ip Ownership Assignment",
     31013,
     31699,
-    0.8491178154945374
+    0.9525027871131897
    ],
    [
     "License Grant",
     1926,
     2265,
-    0.788833737373352
+    0.9292367696762085
    ],
    [
     "License Grant",
     2847,
-    3363,
-    0.7062079906463623
+    3394,
+    0.9194442629814148
    ],
    [
     "License Grant",
     3638,
     3994,
-    0.9640783071517944
+    0.9870961904525757
+   ],
+   [
+    "License Grant",
+    4009,
+    4174,
+    0.5266633629798889
+   ],
+   [
+    "License Grant",
+    6228,
+    6574,
+    0.9631296396255493
    ],
    [
     "Minimum Commitment",
     4189,
     4538,
-    0.9430326819419861
+    0.978042483329773
+   ],
+   [
+    "Minimum Commitment",
+    10549,
+    10721,
+    0.7507802248001099
    ],
    [
     "Non-Compete",
     4701,
-    4966,
-    0.878382682800293
+    4914,
+    0.37481388449668884
    ],
    [
     "Non-Compete",
-    19557,
-    19620,
-    0.6497748494148254
-   ],
-   [
-    "Non-Compete",
-    19694,
+    19554,
     19827,
-    0.6487153172492981
+    0.40734219551086426
+   ],
+   [
+    "Non-Compete",
+    19842,
+    20054,
+    0.5659586191177368
+   ],
+   [
+    "Non-Disparagement",
+    11642,
+    11844,
+    0.3559602200984955
    ],
    [
     "Post-Termination Services",
     5135,
     5432,
-    0.9442922472953796
+    0.9535781145095825
    ],
    [
     "Post-Termination Services",
-    18757,
+    18753,
     18836,
-    0.8900063037872314
+    0.5999126434326172
    ],
    [
     "Post-Termination Services",
     18968,
     19445,
-    0.8829411268234253
+    0.6129238605499268
    ],
    [
     "Renewal Term",
     17959,
     18243,
-    0.9107617139816284
+    0.94187331199646
    ],
    [
     "Revenue/Profit Sharing",
-    8096,
-    8505,
-    0.9578846096992493
+    7374,
+    7529,
+    0.4431506097316742
+   ],
+   [
+    "Revenue/Profit Sharing",
+    8035,
+    8962,
+    0.7802802920341492
    ],
    [
     "Volume Restriction",
     2368,
     2580,
-    0.8399990797042847
+    0.8979541063308716
    ],
    [
     "Volume Restriction",
     2644,
-    2757,
-    0.6994816064834595
+    2832,
+    0.6438612937927246
    ]
   ]
  },
@@ -212,12 +248,16 @@
   "12d0eabc034ff44a": "No-Solicit Of Employees   <- 'No-Solicit Of Employees'",
   "915dae884c4dc5f0": "Liquidated Damages   <- 'Liquidated Damages'",
   "5b1a7b314570324d": "No-Solicit Of Employees   <- 'No-Solicit Of Employees'",
-  "d0ebcd0f001dd0b8": "Change Of Control   <- 'Change Of Control'"
+  "d0ebcd0f001dd0b8": "Change Of Control   <- 'Change Of Control'",
+  "eb5c0587c732bb24": "Liquidated Damages   <- 'Liquidated Damages'",
+  "2e0180e3a8da86f2": "Minimum Commitment   <- 'Minimum Commitment'"
  },
  "llm_qwen25_3b_v2": {
   "12d0eabc034ff44a": "No-Solicit Of Employees   <- 'No-Solicit Of Employees'",
   "915dae884c4dc5f0": "Volume Restriction   <- 'Volume Restriction'",
   "5b1a7b314570324d": "Non-Compete   <- 'Non-Compete'",
-  "d0ebcd0f001dd0b8": "Non-Transferable License   <- 'Non-Transferable License'"
+  "d0ebcd0f001dd0b8": "Non-Transferable License   <- 'Non-Transferable License'",
+  "eb5c0587c732bb24": "Warranty Duration   <- 'Warranty Duration'",
+  "2e0180e3a8da86f2": "Minimum Commitment   <- 'Minimum Commitment'"
  }
 }

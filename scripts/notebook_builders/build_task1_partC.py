@@ -3,26 +3,21 @@
 
 md(r"""
 ## 5. Fine-tuned transformer: Legal-BERT (and the controlled ablation with BERT-base)
+*Because the tuned classical models stop at about 0.79 test macro-F1 and confuse clause types that share words (§4.6–4.8), we
+next try a model that reads each word in its context.*
 
 ### 5.1 Why this checkpoint
-**`nlpaueb/legal-bert-base-uncased`** (Chalkidis et al., 2020, *Findings of EMNLP*; model licence CC BY-SA 4.0):
-* **Domain match.** It was pre-trained from scratch on about 12 GB of English legal text — legislation, court cases
-  and **76,366 US contracts from SEC EDGAR**, the same kind of document as CUAD. Its WordPiece vocabulary was built
-  from that legal text, so legal terms such as "licensee" or "indemnify" are single tokens (section 3.5).
-* **Size fits the compute.** BERT-base architecture: 12 layers, 768 hidden units, about 110 M parameters. On our
-  RTX 5080 (16 GB) one epoch over the training clauses takes seconds (benchmark below), so we can afford a
-  learning-rate search, three seeds, a class-weighting test and the ablation. The same model would also train on a
-  free Colab GPU.
-* **Input window covers the clauses.** The 512-token limit is far above typical clause length; we use the
-  `max_length` chosen in section 3.5 from both tokenizers, which truncates fewer than 1 % of clauses.
-* **Honesty note (Honesty log):** Legal-BERT's pre-training corpus contains EDGAR contracts, and CUAD contracts are
-  EDGAR filings too, so some CUAD *text* may have been seen during pre-training. This is unlabelled text, so no label
-  can leak, but memorised boilerplate could help a little. We cannot check the overlap; it is stated as a limitation.
+**`nlpaueb/legal-bert-base-uncased`** (Chalkidis et al., 2020, *Findings of EMNLP*; CC BY-SA 4.0):
+* **Domain match:** pre-trained from scratch on 12 GB of English legal text, including **76,366 US contracts from SEC EDGAR**,
+  with a legal vocabulary ("licensee" is one token, §3.5).
+* **Fits the compute:** BERT-base size (12 layers, ≈ 110 M parameters); an epoch takes seconds on our RTX 5080 (and would run on
+  a free Colab GPU), so a learning-rate search, three seeds and the ablation are affordable.
+* **Input window:** `max_length` from §3.5 truncates under 1 % of clauses.
+* **Honesty note:** EDGAR pre-training may include CUAD text (unlabelled, so no label leakage, but memorised boilerplate could
+  help); the overlap cannot be checked.
 
-**Ablation model:** `bert-base-uncased` (Devlin et al., 2019) — identical architecture and size, pre-trained on general
-English (books and Wikipedia). Legal-BERT-base was pre-trained **from scratch on legal text with its own legal
-vocabulary**, so the ablation changes the pre-training corpus **and** the vocabulary together; it measures their
-combined effect and cannot separate them.
+**Ablation model:** `bert-base-uncased` (Devlin et al., 2019), identical architecture, general English. Corpus **and** vocabulary
+change together, so the ablation measures their combined effect.
 """)
 
 md(r"""
@@ -30,32 +25,27 @@ md(r"""
 
 | Setting | Value | Why |
 |---|---|---|
-| Optimiser | AdamW, weight decay 0.01 (none on biases / LayerNorm) | standard for BERT fine-tuning; decoupled weight decay regularises without disturbing Adam's step sizes |
-| Learning rate | searched over {2e-5, 3e-5, 5e-5} on validation | the range recommended for BERT fine-tuning by Devlin et al. (2019) |
-| Schedule | linear warm-up over the first 10 % of steps, then linear decay to 0 | warm-up avoids large, destructive updates while the new classification layer is still random |
-| Batch size | 16 | recommended range (16/32); more parameter updates per epoch on a small dataset |
-| Epochs | 5, best epoch chosen by validation macro-F1 | Devlin et al. suggest 2–4; one extra epoch lets the curves show whether the model over-fits |
-| Gradient clipping | max norm 1.0 | protects against occasional exploding gradients |
-| Precision | bfloat16 mixed precision on the GPU | about 2× faster, half the memory; bfloat16 needs no loss scaling |
-| Padding | dynamic (each batch padded to its own longest clause), `max_length` from section 3.5 | most clauses are short, so padding every clause to the maximum would waste most of the compute |
-| Loss | cross-entropy; a class-weighted variant (inverse class frequency) is tested with 3 seeds | 27 imbalanced classes; adopted only if it clearly helps (rule below) |
-| Seeds | 42, 43, 44 → mean ± std on validation | the test model is **pre-declared**: seed 42 — never the best seed |
-| Selection rules | LR = best Legal-BERT validation macro-F1 (seed 42); BERT-base uses the **same** LR; class weights adopted only if the 3-seed mean gain is ≥ 0.003 **and** larger than the seed spread (max − min) of the unweighted runs | fixed in `src/finetune.py` (`run_full_plan`) before any run |
+| Optimiser | AdamW, weight decay 0.01 (not on biases / LayerNorm) | standard for BERT fine-tuning |
+| Learning rate | {2e-5, 3e-5, 5e-5}, chosen on validation | range recommended by Devlin et al. (2019) |
+| Schedule | linear warm-up over 10 % of steps, then linear decay | avoids destructive early updates |
+| Batch size / epochs | 16 / 5, best epoch by validation macro-F1 | an extra epoch shows over-fitting |
+| Clipping / precision | max norm 1.0 / bfloat16 | stability; 2× faster, half the memory |
+| Padding | dynamic, `max_length` from §3.5 | most clauses are short |
+| Loss | cross-entropy; class-weighted variant tested with 3 seeds | 27 imbalanced classes |
+| Seeds | 42, 43, 44 → mean ± std | the test model is **pre-declared**: seed 42 |
+| Selection rules | LR = best Legal-BERT validation macro-F1 (seed 42), same LR for BERT-base; class weights only if the 3-seed gain is ≥ 0.003 **and** above the seed spread | fixed in `src/finetune.py` before any run |
 
-The training loop is plain PyTorch in `src/finetune.py` (function `train_run`, about 100 commented lines). After every
-epoch it writes a resume checkpoint (model, optimiser, scheduler, random-number state), so an interrupted run continues
-from the last finished epoch.
+The training loop is plain PyTorch (`src/finetune.py`, `train_run`) with a resume checkpoint after every epoch.
 """)
 
 code(r'''
 import inspect, torch, logging
-os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"          # keep the outputs readable
+os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
 transformers.utils.logging.disable_progress_bar()
 logging.getLogger("huggingface_hub").setLevel(logging.ERROR)
 from src import finetune as F
 importlib.reload(F)
 print("Recipe used by every run:", F.RECIPE)
-# The core of one training step, printed from src/finetune.py so the notebook shows the real code:
 src_lines = inspect.getsource(F.train_run).splitlines()
 start = next(i for i, l in enumerate(src_lines) if "for i, batch in enumerate(loader)" in l)
 print("\n".join(src_lines[start:start + 12]))
@@ -63,8 +53,7 @@ print("\n".join(src_lines[start:start + 12]))
 
 md(r"""
 ### 5.3 Benchmark before training (measure first)
-Twenty training steps at the batch size we use, timed on this machine, to project the cost of the whole plan before
-starting it. (Without a GPU, e.g. on Colab's CPU runtime, this cell shows the saved measurement instead.)
+Twenty timed training steps project the cost of the whole plan before it starts (saved measurement shown without a GPU).
 """)
 
 code(r'''
@@ -93,7 +82,7 @@ if torch.cuda.is_available() and not BENCH_JSON.exists():
         bench[key] = {"ms_per_step": ms, "steps_per_epoch": steps, "projected_epoch_seconds": ms * steps / 1000,
                       "peak_gpu_mem_gb": torch.cuda.max_memory_allocated() / 1e9, "gpu": torch.cuda.get_device_name(0)}
         del mdl, opt; torch.cuda.empty_cache()
-    n_runs, epochs = 13, F.RECIPE["epochs"]      # 6 LR runs + 4 extra seeds + 3 class-weighted (+3 if adopted)
+    n_runs, epochs = 13, F.RECIPE["epochs"]
     bench["projection"] = {"runs": n_runs, "runs_if_class_weights_adopted": n_runs + 3, "epochs_per_run": epochs,
                            "projected_total_minutes": n_runs * epochs * bench["legalbert"]["projected_epoch_seconds"] / 60}
     json.dump(bench, open(BENCH_JSON, "w"), indent=2)
@@ -110,13 +99,9 @@ print(f"Projected plan: {pj['runs']} runs (up to {pj['runs_if_class_weights_adop
 
 md(r"""
 ### 5.4 Training all runs
-The plan (all decision rules fixed in advance in `F.run_full_plan`):
-1. learning-rate search {2e-5, 3e-5, 5e-5} with seed 42 for **both** checkpoints (6 runs);
-2. seeds 43 and 44 at the chosen learning rate for both checkpoints (4 runs);
-3. class-weighted Legal-BERT with seeds 42, 43, 44 (3 runs); if adopted, the same for BERT-base (3 more runs).
-
-The real run was executed with `python scripts/train_transformer.py` (same function, run in the background with a log
-file). `RETRAIN = False` loads its logs; `RETRAIN = True` re-runs everything (about 20–25 min on an RTX 5080).
+Plan (rules fixed in `F.run_full_plan`): learning-rate search with seed 42 for both checkpoints (6 runs) → seeds 43 and 44 at the
+chosen rate (4 runs) → class-weighted Legal-BERT with 3 seeds (3 runs). Run by `python scripts/train_transformer.py`;
+`RETRAIN = False` loads its logs (`True`: about 20–25 min).
 """)
 
 code(r'''
@@ -176,7 +161,6 @@ display(tlog[(tlog.run_id.isin(TEST_RUNS.values())) & (tlog.kind == "epoch")]
 interp("curves")
 
 code(r'''
-# Learning-rate search, seed variation and the class-weighted runs (validation macro-F1 per epoch)
 fig, axes = plt.subplots(1, 2, figsize=(12, 4), sharey=True)
 for ax, (key, name) in zip(axes, [("legalbert", "Legal-BERT"), ("bert", "BERT-base")]):
     for _, r in tsearch[tsearch.model == key].iterrows():
@@ -208,9 +192,8 @@ interp("lrseeds")
 
 md(r"""
 ### 5.6 Test evaluation (once) and computational budget
-The two pre-declared runs (seed 42, chosen recipe, best validation epoch) are now scored on the test set once each. If
-the saved weights are not available (e.g. on Colab without re-training), the saved test predictions are loaded instead.
-We also measure inference speed on the GPU and on the CPU, and the model size on disk.
+The two pre-declared runs (seed 42, best validation epoch) are scored on test once each (saved predictions without weights),
+with inference speed and model size.
 """)
 
 code(r'''
@@ -261,7 +244,6 @@ display(btab.astype(float).round(2))
 ''')
 
 code(r'''
-# Log the budget of the two test models in results/compute_budget.csv (once)
 budget = pd.read_csv(C.RESULTS_DIR / "compute_budget.csv")
 for name, b in budget_info.items():
     if not ((budget.model == name) & (budget.stage == "train_final")).any():
@@ -282,9 +264,7 @@ if len(plan_rows):
 
 md(r"""
 ### 5.7 Results: Legal-BERT vs BERT-base vs the best classical model
-Confidence intervals and paired differences use the contract-level bootstrap of section 2.8 (point estimate over all 27
-classes; in each resample, macro-F1 over the classes present). The best classical model is the one selected on
-validation in section 4 (`results/classical_best.json`).
+CIs and paired differences use the contract-level bootstrap of §2.8; the best classical model is the one selected on validation.
 """)
 
 code(r'''
@@ -324,7 +304,6 @@ json.dump(comparison, open(C.RESULTS_DIR / "transformer_comparison.json", "w"), 
 ''')
 
 code(r'''
-# Controlled ablation table -> results/ablation.csv
 tl = json.load(open(C.RESULTS_DIR / "token_lengths.json"))
 seeds = pd.read_csv(C.RESULTS_DIR / "transformer_seeds.csv")
 seeds = seeds[seeds.class_weighted == choice["use_class_weights"]].set_index("model")
@@ -361,9 +340,7 @@ interp("results5")
 
 md(r"""
 ### 5.8 Per-class analysis (27 classes)
-Per-class test F1 with contract-level bootstrap CIs for Legal-BERT, BERT-base and the best classical model; a focus
-table for the 7 classes that are new in the 27-class design and for Exclusivity (the class with the lowest recall so
-far); objective O5 (recall ≥ 0.70 for every class); and the effect of class size on F1.
+Per-class test F1 with CIs for the three models, the new classes and Exclusivity, objective O5, and the effect of class size.
 """)
 
 code(r'''
@@ -383,7 +360,8 @@ pcf["test clauses"] = pcs["legalbert"].support
 pcf["new class"] = ["yes" if c in NEW_CLASSES else "" for c in pcf.index]
 pcf = pcf.sort_values("Legal-BERT")
 pcf.to_csv(C.RESULTS_DIR / "per_class_f1_models.csv")
-display(pcf.round(3))
+print("The 6 weakest and 6 strongest classes for Legal-BERT (all 27: results/per_class_f1_models.csv)")
+display(pd.concat([pcf.head(6), pcf.tail(6)]).round(3))
 
 fig, ax = plt.subplots(figsize=(10, 9))
 yy = np.arange(len(pcf))
@@ -399,7 +377,6 @@ PL.savefig(fig, 15, "per_class_f1_models"); plt.show()
 ''')
 
 code(r'''
-# Focus: the 7 new classes and Exclusivity
 focus = NEW_CLASSES + ["Exclusivity"]
 foc = pd.DataFrame({
     "test clauses": pcs["legalbert"].support[focus], "test contracts": pcs["legalbert"].test_contracts[focus],
@@ -421,7 +398,6 @@ for c in focus:
 ''')
 
 code(r'''
-# Objective O5 (recall >= 0.70 for every class) and the effect of class size
 lb_rec = pcs["legalbert"].recall
 below = lb_rec[lb_rec < 0.70].sort_values()
 print(f"Legal-BERT classes with test recall < 0.70: {len(below)} -> " + (", ".join(f"{k} {v:.2f}" for k, v in below.items()) or "none"))
@@ -457,11 +433,9 @@ interp("perclass")
 
 md(r"""
 ### 5.9 Sensitivity checks (validation only)
-Two questions remained after the main runs: is the best learning rate perhaps *above* the pre-declared grid (both models
-were best at its top value, 5e-5), and would BERT-base close the gap with more epochs (it was still improving at epoch 5)?
-Both are answered on the **validation set only**, with seed 42 and otherwise the identical recipe; the test models, the
-test evaluations and the controlled ablation (5 epochs for both models) are unchanged. The runs were made with
-`python scripts/train_sensitivity.py` and logged separately (`results/transformer_sensitivity_*.csv`).
+*Because both models were best at the top of the rate grid (5e-5) and BERT-base was still improving at epoch 5 (§5.5),* we check
+higher rates and 8 epochs on **validation only** (seed 42, same recipe; `scripts/train_sensitivity.py`). The test models are
+unchanged.
 """)
 
 code(r"""

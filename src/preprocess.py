@@ -5,7 +5,6 @@ or off and MEASURE its effect on validation macro-F1 (the preprocessing study, P
 
     classical models (TF-IDF)  -> tokenize(text, cfg)           cfg = a dict of on/off switches
     transformer (Legal-BERT)   -> preprocess_for_transformer()  light touch: the subword tokenizer does the rest
-    topic models (LDA / NMF)   -> preprocess_for_topics()       only for the optional Part F item F4 (not the main Task 2)
 
 FINAL_CLASSICAL_CONFIG holds the steps that the preprocessing study kept. The notebook
 re-derives that choice from results/preprocessing_study.csv and checks that it matches.
@@ -250,20 +249,7 @@ def make_vectorizer(cfg: dict, **tfidf_kwargs):
 # ---------------------------------------------------------------------------
 # Transformer: almost nothing. The checkpoint's own WordPiece tokenizer lower-cases
 # (both Legal-BERT and bert-base are "uncased"), splits rare words into known pieces and
-# needs stop words and word order to understand the sentence. We only repair characters.
+# needs stop words and word order to understand the sentence. We only repair characters and collapse whitespace.
 # ---------------------------------------------------------------------------
 def preprocess_for_transformer(text: str) -> str:
     return normalize_whitespace(normalize_unicode(text))
-
-
-# ---------------------------------------------------------------------------
-# Topic models: bag-of-words models with no notion of grammar, so function words and
-# numbers would dominate every topic. Lower-case, drop numbers / references, remove stop
-# words (here the FULL list - negation does not define a topic), lemmatise, keep words
-# of 3+ letters. Used only if the optional Part F item F4 (topic modelling) is done.
-# ---------------------------------------------------------------------------
-def preprocess_for_topics(text: str, extra_stopwords: frozenset | set = frozenset()) -> list[str]:
-    text = replace_section_refs(normalize_unicode(text).lower()).replace("secref", " ")
-    stop = _stopword_set("nltk") | set(extra_stopwords)
-    words = re.findall(r"[a-z]{3,}", text)
-    return [w for w in (_lemma(w) for w in words if w not in stop) if w not in stop and len(w) > 2]

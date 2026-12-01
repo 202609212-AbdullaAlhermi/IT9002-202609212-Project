@@ -20,9 +20,9 @@ timestamp,model,stage,seconds,device,notes
 2026-10-22T13:10:58,t2_legalbert_tagger,inference_test_gpu,6.4,NVIDIA GeForce RTX 5080,"102 test contracts, all windows, bf16"
 2026-10-22T13:10:58,t2_tfidf_segments,inference_test_cpu,12.3,CPU,102 test contracts: segmentation + TF-IDF + 27 LogReg + merging
 2026-10-22T13:15:00,preprocessing_study,greedy_forward_selection,86.32,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","TF-IDF + LinearSVC(C=1), validation only"
-2026-10-22T13:15:40,tfidf_complementnb,train_final,0.31,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","refit of selected config on train"
-2026-10-22T13:15:42,tfidf_linearsvc,train_final,1.88,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","refit of selected config on train"
-2026-10-22T13:15:49,tfidf_logreg,train_final,6.57,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","refit of selected config on train"
+2026-10-22T13:15:40,tfidf_complementnb,train_final,0.31,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of selected config on train
+2026-10-22T13:15:42,tfidf_linearsvc,train_final,1.88,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of selected config on train
+2026-10-22T13:15:49,tfidf_logreg,train_final,6.57,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of selected config on train
 2026-10-22T15:33:43,t2_window_sensitivity,train_384_192,459.97,NVIDIA GeForce RTX 5080,"bce_plain, 8 epochs, seed 42, window 384/192; validation only"
 2026-10-22T15:36:51,qwen25_1p5b_v1,inference_validation_gpu,16.88,NVIDIA GeForce RTX 5080,"1026 clauses, greedy, batch 32 (shrinks for long prompts), bf16"
 2026-10-22T15:37:28,qwen25_1p5b_v2,inference_validation_gpu,36.87,NVIDIA GeForce RTX 5080,"1026 clauses, greedy, batch 32 (shrinks for long prompts), bf16"
@@ -45,14 +45,14 @@ timestamp,model,stage,seconds,device,notes
 2026-10-22T23:35:59,legalbert_ledgar_s43,train,3610.61,NVIDIA GeForce RTX 5080,"LEDGAR, lr 3e-5, batch 8, max_len 512, early stopping (patience 3)"
 2026-10-23T00:36:38,legalbert_ledgar_s44,train,3638.78,NVIDIA GeForce RTX 5080,"LEDGAR, lr 3e-5, batch 8, max_len 512, early stopping (patience 3)"
 2026-10-23T00:39:33,preprocessing_study,greedy_forward_selection,93.85,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","TF-IDF + LinearSVC(C=1), validation only"
-2026-10-23T00:40:16,tfidf_complementnb,train_final,0.36,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","refit of selected config on train"
-2026-10-23T00:40:18,tfidf_linearsvc,train_final,2.05,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","refit of selected config on train"
-2026-10-23T00:40:26,tfidf_logreg,train_final,7.18,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","refit of selected config on train"
+2026-10-23T00:40:16,tfidf_complementnb,train_final,0.36,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of selected config on train
+2026-10-23T00:40:18,tfidf_linearsvc,train_final,2.05,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of selected config on train
+2026-10-23T00:40:26,tfidf_logreg,train_final,7.18,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of selected config on train
 2026-10-23T00:43:52,tfidf_ledgar,train_final,21.94,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of the selected TF-IDF + LinearSVC configuration on LEDGAR train
 2026-10-23T00:58:09,preprocessing_study,greedy_forward_selection,92.84,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","TF-IDF + LinearSVC(C=1), validation only"
-2026-10-23T00:58:52,tfidf_complementnb,train_final,0.34,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","refit of selected config on train"
-2026-10-23T00:58:54,tfidf_linearsvc,train_final,1.93,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","refit of selected config on train"
-2026-10-23T00:59:01,tfidf_logreg,train_final,6.79,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","refit of selected config on train"
+2026-10-23T00:58:52,tfidf_complementnb,train_final,0.34,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of selected config on train
+2026-10-23T00:58:54,tfidf_linearsvc,train_final,1.93,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of selected config on train
+2026-10-23T00:59:01,tfidf_logreg,train_final,6.79,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of selected config on train
 2026-10-23T01:02:27,tfidf_ledgar,train_final,21.67,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of the selected TF-IDF + LinearSVC configuration on LEDGAR train
 2026-10-23T05:40:45,legalbert_ledgar_sub5k_s42,train,479.78,NVIDIA GeForce RTX 5080,stratified 5000-provision subset of LEDGAR train; validation only
 2026-10-23T05:40:57,tfidf_ledgar_sub5k,grid_search,11.11,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","stratified 5000-provision subset; C x loss grid, all features; validation only"
@@ -132,3 +132,40 @@ timestamp,model,stage,seconds,device,notes
 2026-11-13T18:07:30,t2_tfidf_segments,train_final,14.69,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","TF-IDF + 27 one-vs-rest LogReg, selected config, train segments"
 2026-11-13T18:34:43,t2_tfidf_segments,train_final,15.28,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","TF-IDF + 27 one-vs-rest LogReg, selected config, train segments"
 2026-11-13T18:40:17,t2_tfidf_segments,train_final,14.37,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","TF-IDF + 27 one-vs-rest LogReg, selected config, train segments"
+2026-12-01T18:10:23,t2f2_tfidf_segments,grid_search,118.04,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",recall-first (macro-F2) search: 27 one-vs-rest LogReg x 12 settings x thresholds; validation only
+2026-12-01T20:06:17,t2f2_tagger_plan,all_runs,345.09,NVIDIA GeForce RTX 5080,"recall-first plan (macro-F2): 3 variants, 8-epoch rule, seeds 43/44; validation only"
+2026-12-01T20:13:15,t2f2_window_sensitivity,train_384_192,410.31,NVIDIA GeForce RTX 5080,"chosen recall-first recipe, seed 42, window 384/192; validation only"
+2026-12-01T20:13:44,t2_tfidf_segments_f2,train_final,11.39,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","TF-IDF + 27 one-vs-rest LogReg, recall-first (macro-F2) config, train segments"
+2026-12-01T20:14:45,t2_legalbert_tagger_f2,train_final,399.92,NVIDIA GeForce RTX 5080,"8 epochs x 791 steps (batch 16, window 256) incl. validation decoding; peak 3.3 GB"
+2026-12-01T20:14:45,t2_legalbert_tagger_f2,inference_test_gpu,5.93,NVIDIA GeForce RTX 5080,"102 test contracts, all windows, bf16"
+2026-12-01T20:14:45,t2_tfidf_segments_f2,inference_test_cpu,0.48,CPU,102 test contracts: segmentation + TF-IDF + 27 LogReg + merging
+2026-12-01T20:19:41,t2_tfidf_segments_f2,train_final,11.64,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","TF-IDF + 27 one-vs-rest LogReg, recall-first (macro-F2) config, train segments"
+2026-12-01T20:21:16,preprocessing_study,greedy_forward_selection,6.82,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","TF-IDF + LinearSVC(C=1), validation only"
+2026-12-01T20:21:37,tfidf_complementnb,train_final,0.26,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of selected config on train
+2026-12-01T20:21:38,tfidf_linearsvc,train_final,1.78,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of selected config on train
+2026-12-01T20:21:45,tfidf_logreg,train_final,6.08,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of selected config on train
+2026-12-01T20:22:54,tfidf_ledgar,train_final,19.18,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of the selected TF-IDF + LinearSVC configuration on LEDGAR train
+2026-12-01T21:10:56,t2_tfidf_segments_f2,train_final,11.72,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","TF-IDF + 27 one-vs-rest LogReg, recall-first (macro-F2) config, train segments"
+2026-12-01T21:12:29,preprocessing_study,greedy_forward_selection,6.7,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","TF-IDF + LinearSVC(C=1), validation only"
+2026-12-01T21:12:49,tfidf_complementnb,train_final,0.25,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of selected config on train
+2026-12-01T21:12:51,tfidf_linearsvc,train_final,1.72,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of selected config on train
+2026-12-01T21:12:57,tfidf_logreg,train_final,6.06,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of selected config on train
+2026-12-01T21:14:05,tfidf_ledgar,train_final,19.19,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of the selected TF-IDF + LinearSVC configuration on LEDGAR train
+2026-12-01T21:16:52,t2_tfidf_segments_f2,train_final,11.44,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","TF-IDF + 27 one-vs-rest LogReg, recall-first (macro-F2) config, train segments"
+2026-12-01T21:18:25,preprocessing_study,greedy_forward_selection,6.69,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","TF-IDF + LinearSVC(C=1), validation only"
+2026-12-01T21:18:45,tfidf_complementnb,train_final,0.26,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of selected config on train
+2026-12-01T21:18:47,tfidf_linearsvc,train_final,1.72,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of selected config on train
+2026-12-01T21:18:53,tfidf_logreg,train_final,6.03,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of selected config on train
+2026-12-01T21:20:01,tfidf_ledgar,train_final,19.11,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of the selected TF-IDF + LinearSVC configuration on LEDGAR train
+2026-12-01T21:22:42,t2_tfidf_segments_f2,train_final,11.53,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","TF-IDF + 27 one-vs-rest LogReg, recall-first (macro-F2) config, train segments"
+2026-12-01T21:58:12,t2_tfidf_segments_f2,train_final,11.87,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","TF-IDF + 27 one-vs-rest LogReg, recall-first (macro-F2) config, train segments"
+2026-12-01T21:59:42,preprocessing_study,greedy_forward_selection,6.65,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","TF-IDF + LinearSVC(C=1), validation only"
+2026-12-01T22:00:02,tfidf_complementnb,train_final,0.25,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of selected config on train
+2026-12-01T22:00:04,tfidf_linearsvc,train_final,1.74,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of selected config on train
+2026-12-01T22:00:10,tfidf_logreg,train_final,6.03,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of selected config on train
+2026-12-01T22:01:18,tfidf_ledgar,train_final,19.18,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of the selected TF-IDF + LinearSVC configuration on LEDGAR train
+2026-12-01T22:05:00,preprocessing_study,greedy_forward_selection,6.72,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)","TF-IDF + LinearSVC(C=1), validation only"
+2026-12-01T22:05:20,tfidf_complementnb,train_final,0.25,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of selected config on train
+2026-12-01T22:05:22,tfidf_linearsvc,train_final,1.74,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of selected config on train
+2026-12-01T22:05:28,tfidf_logreg,train_final,6.06,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of selected config on train
+2026-12-01T22:06:36,tfidf_ledgar,train_final,19.35,"CPU (AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads)",refit of the selected TF-IDF + LinearSVC configuration on LEDGAR train

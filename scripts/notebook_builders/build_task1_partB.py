@@ -6,21 +6,19 @@ md(r"""
 > **Progress checkpoint (13 Nov 2026):** sections 2 and 4 hold the dataset and the Task 1 baseline results.
 
 ### 4.1 The models and why they suit this data
-Our data (section 2): a few thousand **short training clauses** (median about 40 words), **27 classes** with
-strong imbalance (about 11 : 1 between the largest and smallest class) and several classes with very few examples,
-and TF-IDF features that are **sparse and high-dimensional** (tens of thousands of word and word-pair features —
-more features than training examples — but only a few dozen non-zero per clause).
+A few thousand **short clauses**, **27 imbalanced classes** and **sparse, high-dimensional** TF-IDF features (more features
+than examples, few non-zero per clause).
 
-| Model | Why it fits this task | What we expect |
+| Model | Why it fits | Expected |
 |---|---|---|
-| **Majority class** (`DummyClassifier`, most frequent) | The floor: always predicts the largest training class. Anything useful must beat it by far. | macro-F1 close to 0 |
-| **Linear SVM** (`LinearSVC`) | In very high-dimensional sparse spaces the classes are close to *linearly separable*; a max-margin linear model with L2 regularisation (parameter C) generalises well even with more features than examples, and trains in about a second. The standard strong baseline for TF-IDF text classification. `class_weight="balanced"` re-weights the loss so rare classes are not ignored. | strongest or joint-strongest |
-| **Logistic Regression** (multinomial) | Also linear and L2-regularised, but it outputs **class probabilities**, useful for decision support (route low-confidence clauses to a human first, rank clauses for review). Same `class_weight` option. | similar to the SVM |
-| **Complement Naive Bayes** | A generative model that is extremely fast and works with few examples per class; the *complement* variant was designed for imbalanced text classes (it estimates each class from all *other* classes' data, which is larger). Its independence assumption is clearly violated by overlapping word pairs, so it is a useful *contrasting* family. | weaker than the linear models |
+| **Majority class** (`DummyClassifier`) | the floor: always the largest class | macro-F1 near 0 |
+| **Linear SVM** (`LinearSVC`) | sparse high-dimensional classes are close to linearly separable; max-margin + L2 generalises with more features than examples; the standard strong TF-IDF baseline | strongest or joint-strongest |
+| **Logistic Regression** | also linear and L2-regularised, but gives **probabilities** (route low-confidence clauses to a human) | similar to the SVM |
+| **Complement Naive Bayes** | very fast, works with few examples; the complement variant suits imbalanced text; a contrasting generative family | weaker |
 
-All three classifiers use the preprocessing selected in section 3 (`P.FINAL_CLASSICAL_CONFIG`). The search below
-varies the TF-IDF settings again (including the n-gram range); the preprocessing study only fixes *how text is
-turned into tokens*.
+*Because 3.7 showed that character n-grams and class weights mattered far more than any cleaning step,* the search tries word
+and character features, all from the study's cleaned text (`secref`); word features with the study's stop-word removal and
+with all words kept (table in 3.8).
 """)
 
 md(r"""
@@ -39,39 +37,23 @@ print(f"Majority class = '{majority.classes_[majority.class_prior_.argmax()]}' |
 
 md(r"""
 ### 4.3 Systematic hyper-parameter search (validation set only)
-**Protocol.** Every combination in the grid below is trained on *train* and scored on *validation* (macro-F1 over
-all 27 classes). The test set is not touched. Every configuration is recorded in `results/classical_search.csv` with
-its validation macro-F1, robustness macro-F1, accuracy, number of features and fit time.
+Every combination is trained on *train* and scored on *validation* (macro-F1, 27 classes) and logged in
+`results/classical_search.csv`; the test set is not touched.
 
-| Part | Setting | Values | Why it is searched |
+| Part | Setting | Values | Why |
 |---|---|---|---|
-| TF-IDF (word) | `ngram_range` | (1,1), (1,2), (1,3) | word pairs/triples capture legal phrases ("governing law") |
-| | `min_df` | 1, 2, 5 | drop features seen in very few clauses (typos, names) |
-| | `max_df` | 0.5, 1.0 | drop features in > 50 % of clauses (a data-driven stop-word filter) |
-| | `sublinear_tf` | False, True | 1 + log(tf): a word repeated 5 times is not 5 times as informative |
-| | `max_features` | all, 20,000 | cap the vocabulary (simpler, faster model) |
-| TF-IDF (character) | `char_wb` n-grams | (2,5), (3,6) × `min_df` 2, 5 × `sublinear_tf` | robust to word variants and typos from the PDF conversion |
-| LinearSVC | `C` | 0.03, 0.1, 0.3, 1, 3, 10, 30 | regularisation strength (small C = simpler model) |
-| | `class_weight` | none, **balanced** | up-weight rare classes (27 imbalanced classes) |
-| Logistic Regression | `C` | 1, 3, 10, 30, 100, 300 | regularisation strength |
-| | `class_weight` | none, **balanced** | up-weight rare classes |
-| Complement NB | `alpha` | 0.003, 0.01, 0.03, 0.1, 0.3, 1 | smoothing of word counts |
-| | `norm` | False, True | weight normalisation (part of the complement NB method) |
+| TF-IDF (word) | `ngram_range` | (1,1), (1,2), (1,3) | legal phrases ("governing law") |
+| | `min_df` / `max_df` | 1, 2, 5 / 0.5, 1.0 | drop very rare / very common features |
+| | `sublinear_tf`, `max_features` | False/True, all/20,000 | damp repeated words; cap the vocabulary |
+| TF-IDF (character) | `char_wb` n-grams | (2,5), (3,6) × `min_df` 2, 5 × `sublinear_tf` | robust to word variants and typos |
+| LinearSVC | `C`, `class_weight` | 0.03–30, none/**balanced** | regularisation; up-weight rare classes |
+| Logistic Regression | `C`, `class_weight` | 1–300, none/**balanced** | same |
+| Complement NB | `alpha`, `norm` | 0.003–1, False/True | smoothing; weight normalisation |
 
-**Token configuration (added after the preprocessing study, before any tuning).** The study in 3.3 decided the
-stop-word step on a near-tie (−0.003, inside the ±0.003 noise band) using an *untuned* classifier, and removing stop
-words changes what word pairs can capture. So the word-level grid is run twice: with the study's token configuration
-(`study`) and with the identical configuration except that stop words are kept (`study_keep_stopwords`). This uses the
-validation set only, like the rest of the search.
-
-That is (72 word settings × 2 token configurations + 8 character settings) × 38 classifier settings = **5,776
-trained models**, run in parallel on the CPU.
-The grid edges were set wide on purpose; a cell below checks whether any selected value still sits on an edge.
-**Selection rule (fixed in advance):** per model, the configuration with the highest validation macro-F1;
-configurations within 0.001 of the best are treated as tied, and the one with the fewest features (then the fastest
-fit) wins.
-
-`RUN_SEARCH = False` loads the saved search; the outputs shown below are from the real search run.
+**Token configuration (added after the study, before any tuning):** because the study decided stop words on a near-tie with an
+untuned classifier, the word grid runs twice — `study` (stop words removed) and `study_keep_stopwords`. That is (72 × 2 + 8) × 38 =
+**5,776 models**. **Selection rule (fixed in advance):** highest validation macro-F1; within 0.001 → fewest features, then
+fastest. A cell checks that no selected value sits on a grid edge. `RUN_SEARCH = False` loads the saved search.
 """)
 
 code(r'''
@@ -85,9 +67,8 @@ RUN_SEARCH = False   # the real search ran once (its output is kept below); True
 SEARCH_CSV = C.RESULTS_DIR / "classical_search.csv"
 TOKEN_CONFIGS = {"study": P.FINAL_CLASSICAL_CONFIG,
                  "study_keep_stopwords": {**P.FINAL_CLASSICAL_CONFIG, "stopwords": "none"}}
-CFG = P.FINAL_CLASSICAL_CONFIG          # character models use the study's cleaned text
+CFG = P.FINAL_CLASSICAL_CONFIG
 
-# Pre-process once: word tokens per token configuration, cleaned strings for the character models.
 TOK = {name: {"train": [P.tokenize(t, c) for t in train.text], "val": [P.tokenize(t, c) for t in val.text]}
        for name, c in TOKEN_CONFIGS.items()}
 TXT = {"train": [P.clean_text(t, CFG) for t in train.text], "val": [P.clean_text(t, CFG) for t in val.text]}
@@ -110,7 +91,7 @@ def identity(x):
     return x
 
 def make_tfidf(v):
-    if v["analyzer"] == "word":     # input = our token lists
+    if v["analyzer"] == "word":
         return TfidfVectorizer(tokenizer=identity, preprocessor=identity, lowercase=False, token_pattern=None,
                                ngram_range=v["ngram_range"], min_df=v["min_df"], max_df=v["max_df"],
                                sublinear_tf=v["sublinear_tf"], max_features=v["max_features"])
@@ -156,18 +137,17 @@ if RUN_SEARCH:
     search = pd.DataFrame([r for rs in rows for r in rs])
     search.to_csv(SEARCH_CSV, index=False)
 else:
-    search = pd.read_csv(SEARCH_CSV, keep_default_na=False)   # keep the text "None" (no class weights) as text
+    search = pd.read_csv(SEARCH_CSV, keep_default_na=False)
 print(f"{len(search):,} configurations recorded in {SEARCH_CSV.name} "
       f"(sum of individual fit times: {search.fit_seconds.sum() / 60:.1f} min)")
 search.groupby("model").val_macro_f1.describe()[["count", "min", "50%", "max"]].round(4)
 ''')
 
 code(r'''
-# Top 10 configurations per model (validation macro-F1)
 pd.set_option("display.max_colwidth", 40)
 for name in ["LinearSVC", "LogisticRegression", "ComplementNB"]:
-    print(f"\n=== {name}: top 10 of {len(search[search.model == name])} configurations ===")
-    display(search[search.model == name].sort_values("val_macro_f1", ascending=False).head(10)
+    print(f"\n=== {name}: top 5 of {len(search[search.model == name])} configurations (all: results/classical_search.csv) ===")
+    display(search[search.model == name].sort_values("val_macro_f1", ascending=False).head(5)
             .drop(columns="model").round(4).reset_index(drop=True))
 ''')
 
@@ -194,7 +174,6 @@ PL.savefig(fig, 8, "classical_search_C"); plt.show()
 ''')
 
 code(r'''
-# Which TF-IDF settings mattered? Best (filled) and median (hollow) validation macro-F1 for each value.
 search["features"] = np.where(search.analyzer == "word", "word " + search.ngram_range, "char " + search.ngram_range)
 search["tokens"] = np.where(search.analyzer == "char_wb", "char (n/a)",
                             search.token_config.map({"study": "stop words removed", "study_keep_stopwords": "stop words kept"}))
@@ -241,8 +220,7 @@ interp("search")
 
 md(r"""
 ### 4.4 Validation confusions: testing the hypotheses of section 2.2
-Before the test set is used at all, we look at **which classes the best classical model (by validation macro-F1)
-confuses on validation**, and check the confusion hypotheses written down in section 2.2.
+Before the test set is used, the best classical model's validation confusions are checked against the hypotheses of §2.2.
 """)
 
 code(r'''
@@ -257,8 +235,7 @@ def build_final(row, name):
         vec = P.make_vectorizer(TOKEN_CONFIGS[row.token_config], min_df=int(row.min_df), max_df=float(row.max_df),
                                 sublinear_tf=bool(row.sublinear_tf), max_features=mf)
         vec.set_params(ngram_range=ng)
-        if mf is not None:   # numpy breaks ties between equally frequent words differently on different CPUs (AVX-512
-            # vs AVX2); where the max_features cut-off falls inside such a tie, the kept words of the original run are loaded
+        if mf is not None:   # CPU-dependent tie order at the max_features cut-off: reuse the original run's vocabulary
             key = (f"{row.token_config} {row.ngram_range} min_df={int(row.min_df)} max_df={float(row.max_df)} "
                    f"sublinear_tf={bool(row.sublinear_tf)} max_features={mf}")
             frozen = json.load(open(C.RESULTS_DIR / "frozen_vocabularies.json", encoding="utf-8"))
@@ -299,9 +276,8 @@ def top_pairs(y_true, y_pred, k=10):
 
 val_conf = top_pairs(val.category, val_pred[BEST])
 val_conf.to_csv(C.RESULTS_DIR / "top_confusions_validation.csv")
-display(val_conf.round(3))
+display(val_conf.head(6).round(3))
 
-# Hypothesis check: how often is each new class predicted as its hypothesised neighbour (validation)?
 cmv = pd.DataFrame(confusion_matrix(val.category, val_pred[BEST], labels=LABELS), index=LABELS, columns=LABELS)
 hyp_check = hyp[["new class", "likely confused with"]].copy()
 hyp_check["val clauses of new class"] = [int(cmv.loc[n].sum()) for n in hyp_check["new class"]]
@@ -317,16 +293,9 @@ interp("valconf")
 
 md(r"""
 ### 4.5 Final models: refit on train, then one evaluation on test
-**Refit on train only.** Each selected configuration was refitted on the training set exactly as in the search
-(validation is *not* merged into training). Reasons: (1) the selected hyper-parameters were optimal for a model trained
-on the training set, and adding the validation clauses changes the effective regularisation; (2) the fine-tuned
-transformer needs validation for choosing the epoch, so every model in the comparison is trained on the same data;
-(3) the validation score of each final model then matches the search exactly (checked above).
-
-The final pipelines start from **raw text** (our tokenizer is built into the vectorizer), so exactly the same
-preprocessing is applied to training, validation and test text. Only now are the four models scored on the test set —
-**once each**, through `C.test_once`, which logs the evaluation in `results/test_eval_log.csv` and refuses a second
-evaluation (the helper has no override in its normal path).
+Each selected configuration is refitted on **train only** (as in the search, so validation scores match exactly and every model
+in the comparison sees the same data). The pipelines start from raw text, so identical preprocessing reaches train, validation
+and test. Each model is then scored on test **once** through `C.test_once`, which refuses a second evaluation.
 """)
 
 code(r'''
@@ -342,9 +311,6 @@ for model, pipe in final_models.items():
 ''')
 
 code(r'''
-# Summary table with contract-level bootstrap 95 % confidence intervals on test.
-# Point estimates use all 27 classes (or the 24 robustness classes); inside each resample macro-F1 is averaged over the
-# classes present in that resample's true labels (section 2.8). This is re-analysis of saved predictions, not a new test run.
 budget = pd.read_csv(C.RESULTS_DIR / "compute_budget.csv")
 rows = []
 for key, name in [("majority", "majority")] + [(m, NAMES[m]) for m in final_models]:
@@ -380,8 +346,7 @@ interp("test")
 
 md(r"""
 ### 4.6 The best classical model in detail
-Per-class results with 95 % contract-level bootstrap CIs (rare classes get wide intervals), the confusion matrices,
-the most-confused pairs on test, and the most important features per class.
+Per-class results with contract-level CIs, confusion matrices, the most-confused test pairs and the strongest features.
 """)
 
 code(r'''
@@ -392,8 +357,8 @@ pc["recall < 0.70"] = np.where(pc.recall < 0.70, "*", "")
 pc["< 15 test clauses"] = np.where(pc.support < C.MIN_TEST_CLAUSES_ROBUST, "rare", "")
 pc["CI"] = np.where(pc.ci_low.isna(), "not estimable (1 contract)", "")
 pc.to_csv(C.RESULTS_DIR / "per_class_best_classical.csv")
-print(f"{NAMES[BEST]} - per-class results on the test set (sorted by F1)")
-display(pc.round(3))
+print(f"{NAMES[BEST]} - the 5 weakest and 5 strongest classes on test (all 27: results/per_class_best_classical.csv)")
+display(pd.concat([pc.head(5), pc.tail(5)]).round(3))
 
 fig, ax = plt.subplots(figsize=(9, 8.5))
 yy = np.arange(len(pc))
@@ -443,28 +408,28 @@ plot_cm(cm, "d", f"Figure 12. Confusion matrix of {NAMES[BEST]} on test (clause 
 ''')
 
 code(r'''
-# The 10 most frequent confusions on test (true -> predicted), for comparison with validation (4.4)
 test_conf = top_pairs(test.category, test_pred[BEST])
 test_conf.to_csv(C.RESULTS_DIR / "top_confusions_best_classical.csv")
 display(test_conf.round(3))
 ''')
 
 code(r'''
-# Interpretability: the TF-IDF features with the largest positive weight for each class (preprocessed tokens)
 pipe = final_models[BEST]
 vec_b, clf_b = pipe[0], pipe[-1]
 feat = vec_b.get_feature_names_out()
 weights = clf_b.coef_ if hasattr(clf_b, "coef_") else clf_b.feature_log_prob_
 top = {cls: ", ".join(feat[np.argsort(weights[k])[::-1][:8]]) for k, cls in enumerate(clf_b.classes_)}
 pd.set_option("display.max_colwidth", 140)
-display(pd.DataFrame.from_dict(top, orient="index", columns=[f"{NAMES[BEST]}: top 8 character n-gram features"]))
+FEAT_SHOW = ["Anti-Assignment", "Audit Rights", "Cap On Liability", "Insurance", "Source Code Escrow", "Non-Disparagement", "Non-Transferable License", "Liquidated Damages", "Competitive Restriction Exception", "Covenant Not To Sue"]
+ftab = pd.DataFrame.from_dict(top, orient="index", columns=[f"{NAMES[BEST]}: top 8 character n-gram features"])
+ftab.to_csv(C.RESULTS_DIR / "top_features_best_classical.csv")
+print("10 of 27 classes shown (all: results/top_features_best_classical.csv)")
+display(ftab.loc[FEAT_SHOW])
 ''')
 
 md(r"""
-**Readable version: the best word-level Logistic Regression.** Character fragments are hard to read, so we also fit the
-Logistic Regression configuration with the highest validation macro-F1 **among word-level settings** (same selection
-rule as above, restricted to `analyzer = word`) and show its strongest words. This model is used only for
-interpretation; it is not evaluated on the test set.
+**Readable version: the best word-level Logistic Regression** (same rule, restricted to word features), used only to show
+readable features; not evaluated on test.
 """)
 
 code(r"""
@@ -480,16 +445,18 @@ assert abs(f1_score(val.category, word_pipe.predict(val.text), labels=LABELS, av
 wfeat = word_pipe[0].get_feature_names_out()
 wcoef = word_pipe[-1].coef_
 wtop = {cls: ", ".join(wfeat[np.argsort(wcoef[k])[::-1][:10]]) for k, cls in enumerate(word_pipe[-1].classes_)}
-pd.DataFrame.from_dict(wtop, orient="index", columns=["word-level Logistic Regression: top 10 words"])
+wtab = pd.DataFrame.from_dict(wtop, orient="index", columns=["word-level Logistic Regression: top 10 words"])
+wtab.to_csv(C.RESULTS_DIR / "top_words_word_logreg.csv")
+print("10 of 27 classes shown (all: results/top_words_word_logreg.csv)")
+wtab.loc[FEAT_SHOW]
 """)
 
 interp("best")
 
 md(r"""
 ### 4.7 Leakage check with the best classical model
-Section 2.1 used a default model. Here the **selected best classical pipeline** is trained and scored on a random
-clause-level split and on a contract-level split of the *train + validation* contracts (same held-out size, 5 seeds;
-test contracts not used), to measure how much a naive split would overstate its performance.
+§2.1 used a default model; here the **selected pipeline** is scored on clause-level vs contract-level splits of the train +
+validation contracts (5 seeds; test contracts unused).
 """)
 
 code(r'''
@@ -505,7 +472,7 @@ for seed in range(5):
     tr_r, ho_r = train_test_split(np.arange(len(pool)), test_size=0.2, random_state=seed, stratify=pool.category)
     tr_g, ho_g = next(GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=seed).split(pool, groups=pool.contract))
     jobs += [(seed, "random clause-level", tr_r, ho_r), (seed, "contract-level", tr_g, ho_g)]
-rows = Parallel(n_jobs=-1)(delayed(leak_fit)(*j) for j in jobs)   # the 10 fits are independent: run them in parallel
+rows = Parallel(n_jobs=-1)(delayed(leak_fit)(*j) for j in jobs)
 leak_best = pd.DataFrame(rows)
 leak_best.to_csv(C.RESULTS_DIR / "leakage_check_best_classical.csv", index=False)
 lb_sum = leak_best.groupby("split")[["held_out", "macro_f1"]].agg(["mean", "std"])

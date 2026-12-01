@@ -1,0 +1,34 @@
+{
+  "criterion": "validation macro-F2 @ IoU 0.5, ties -> higher macro recall, smaller C, higher threshold",
+  "C": 10.0,
+  "class_weight": null,
+  "threshold": 0.1,
+  "val_macro_f2": 0.4301074909484248,
+  "val_macro_f1": 0.4070951752422618,
+  "val_macro_precision": 0.3918865385040296,
+  "val_macro_recall": 0.45341780460159564,
+  "thresholds_tried": [
+    0.03,
+    0.05,
+    0.1,
+    0.2,
+    0.3,
+    0.4,
+    0.5,
+    0.6,
+    0.7,
+    0.8,
+    0.9
+  ],
+  "lowest_threshold_is_optimum": false,
+  "tfidf": {
+    "ngram_range": [
+      1,
+      2
+    ],
+    "lowercase": true,
+    "sublinear_tf": true,
+    "min_df": 2
+  },
+  "search_seconds": 124.02417160000186
+}

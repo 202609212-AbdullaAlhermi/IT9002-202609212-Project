@@ -2,17 +2,21 @@
 token-classification head (INSIDE + BEGIN for each of the 27 categories), trained with multi-label BCE on sliding windows.
 
     python scripts/train_task2.py --benchmark                 20-step timing for several window sizes -> projection
-    python scripts/train_task2.py --plan                      the whole pre-declared plan (variants, then seeds)
+    python scripts/train_task2.py --plan                      the recall-first plan (variants, 8-epoch rule, seeds)
+    python scripts/train_task2.py --window384                 the chosen recipe with 384/192 windows (validation)
     python scripts/train_task2.py --predict RUN_ID --split test    per-token probabilities of a finished run
 
-Plan (decision rules fixed here, before any run):
-  1. three loss variants, seed 42, 4 epochs each, VALIDATION only:
+Selection criterion everywhere: validation macro-F2 at IoU 0.5 (recall weighted more than precision, because a missed clause
+costs a reviewer more than a false flag), ties broken by higher macro recall; decoded with the default thresholds
+(theta_inside = theta_begin = 0.5, min_tokens = 1). Plan (rules fixed here, before any run):
+  1. three loss variants, seed 42, 4 epochs each:
        bce_plain - plain BCE;  bce_posw - BCE with pos_weight = clip(sqrt(#neg / #pos), 1, 30) per output;
        focal     - sigmoid focal loss (gamma = 2).
      All variants use negative-window sampling: every window containing a gold span + 20 % of the other windows,
-     re-sampled every epoch. Epoch selection and variant selection: validation macro-F1 at IoU 0.5, decoded with the
-     default thresholds (theta_inside = theta_begin = 0.5, min_tokens = 1).
-  2. seeds 43 and 44 for the chosen variant (validation mean +- std). The test model is seed 42 of the chosen variant.
+     re-sampled every epoch. The best epoch of each run is chosen by the same criterion.
+  2. if the chosen variant's best epoch is its last one, it is re-trained for 8 epochs; the 8-epoch budget is adopted if
+     its validation macro-F2 is higher.
+  3. seeds 43 and 44 with the adopted variant and budget (validation mean +- std). The test model is seed 42.
 Safe to interrupt: each run resumes from its last finished epoch; finished runs are skipped.
 """
 import argparse
@@ -44,7 +48,9 @@ RECIPE = dict(window=256, stride=128, batch_size=16, lr=5e-5, epochs=4, warmup_r
               max_grad_norm=1.0, neg_fraction=0.2, eval_batch_size=64)
 VARIANTS = ["bce_plain", "bce_posw", "focal"]
 SEEDS = [42, 43, 44]
-LOG, SEARCH = C.RESULTS_DIR / "task2_log.csv", C.RESULTS_DIR / "task2_search.csv"
+LOG, SEARCH = C.RESULTS_DIR / "task2_f2_log.csv", C.RESULTS_DIR / "task2_f2_search.csv"
+CHOICE = C.RESULTS_DIR / "task2_f2_choice.json"
+PREFIX = "t2f2"          # run names of the recall-first plan (the earlier F1-tuned runs are named t2_*)
 
 
 def seed_everything(seed):
@@ -142,7 +148,7 @@ def evaluate_probs(probs, contracts, corpus, spans, cats, theta_i=0.5, theta_b=0
 # One training run
 # ---------------------------------------------------------------------------
 def run_id(variant, seed, epochs=RECIPE["epochs"], window=RECIPE["window"]):
-    return (f"t2_{variant}_s{seed}" + ("" if epochs == RECIPE["epochs"] else f"_e{epochs}")
+    return (f"{PREFIX}_{variant}_s{seed}" + ("" if epochs == RECIPE["epochs"] else f"_e{epochs}")
             + ("" if window == RECIPE["window"] else f"_w{window}"))
 
 
@@ -175,7 +181,7 @@ def train_run(variant, seed, data, tok, recipe=RECIPE, keep_weights=True):
     loss_fn = make_loss(variant, pos_weight)
 
     out_dir = OUT / rid; last = out_dir / "last"
-    start_epoch, best = 1, {"val_macro_f1": -1.0}
+    start_epoch, best = 1, {"key": (-1.0, -1.0)}
     if (last / "state.pt").exists():
         st = torch.load(last / "state.pt", weights_only=False)
         model.load_state_dict(st["model"]); opt.load_state_dict(st["opt"]); sched.load_state_dict(st["sched"])
@@ -213,23 +219,28 @@ def train_run(variant, seed, data, tok, recipe=RECIPE, keep_weights=True):
         summ, _ = evaluate_probs(vprobs, val_c, corpus, spans, cats)
         rows.append({"run_id": rid, "kind": "epoch", "epoch": epoch, "step": epoch * steps_per_epoch,
                      "train_loss": float(np.mean([r["train_loss"] for r in rows if r["kind"] == "step"])),
-                     "val_macro_f1": summ["macro_f1"], "val_micro_f1": summ["micro_f1"],
+                     "val_macro_f2": summ["macro_f2"], "val_macro_f1": summ["macro_f1"], "val_micro_f1": summ["micro_f1"],
                      "val_macro_precision": summ["macro_precision"], "val_macro_recall": summ["macro_recall"],
                      "epoch_train_seconds": train_s, "val_predict_seconds": val_s})
-        print(f"[{rid}] epoch {epoch}: train loss {rows[-1]['train_loss']:.4f} | val macro-F1@IoU0.5 {summ['macro_f1']:.4f} "
+        print(f"[{rid}] epoch {epoch}: train loss {rows[-1]['train_loss']:.4f} | val macro-F2@IoU0.5 {summ['macro_f2']:.4f} "
+              f"F1 {summ['macro_f1']:.4f} "
               f"(P {summ['macro_precision']:.3f} R {summ['macro_recall']:.3f}) | {train_s:.0f} s + val {val_s:.0f} s", flush=True)
-        if summ["macro_f1"] > best["val_macro_f1"]:
-            best = {"val_macro_f1": summ["macro_f1"], "val_micro_f1": summ["micro_f1"], "epoch": epoch}
+        if M.selection_key(summ) > tuple(best["key"]):
+            best = {"key": M.selection_key(summ), "val_macro_f2": summ["macro_f2"], "val_macro_f1": summ["macro_f1"],
+                    "val_macro_precision": summ["macro_precision"], "val_macro_recall": summ["macro_recall"],
+                    "val_micro_f1": summ["micro_f1"], "epoch": epoch}
+            out_dir.mkdir(parents=True, exist_ok=True)
+            np.savez_compressed(out_dir / "val_probs.npz", **{f"c{i}": vprobs[c] for i, c in enumerate(val_c)})
             if keep_weights:
                 model.save_pretrained(out_dir / "best"); tok.save_pretrained(out_dir / "best")
-                np.savez_compressed(out_dir / "val_probs.npz", **{f"c{i}": vprobs[c] for i, c in enumerate(val_c)})
         pd.DataFrame(rows).to_csv(LOG, mode="a", header=not LOG.exists(), index=False)
         last.mkdir(parents=True, exist_ok=True)
         torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "sched": sched.state_dict(), "epoch": epoch,
                     "best": best, "rng_py": random.getstate(), "rng_np": np.random.get_state(),
                     "rng_t": torch.get_rng_state(), "rng_c": torch.cuda.get_rng_state_all()}, last / "state.pt")
-    summary = {"run_id": rid, "variant": variant, "seed": seed, "best_epoch": best["epoch"],
-               "val_macro_f1": best["val_macro_f1"], "val_micro_f1": best["val_micro_f1"], "epochs": recipe["epochs"],
+    summary = {"run_id": rid, "variant": variant, "seed": seed, "best_epoch": best["epoch"], "val_macro_f2": best["val_macro_f2"],
+               "val_macro_f1": best["val_macro_f1"], "val_macro_precision": best["val_macro_precision"],
+               "val_macro_recall": best["val_macro_recall"], "val_micro_f1": best["val_micro_f1"], "epochs": recipe["epochs"],
                "windows_with_spans": len(pos_win), "span_free_windows_sampled": n_neg, "steps_per_epoch": steps_per_epoch,
                "mean_epoch_train_seconds": float(np.mean(epoch_secs)) if epoch_secs else None,
                "run_seconds": time.perf_counter() - t_run, "peak_gpu_mem_gb": torch.cuda.max_memory_allocated() / 1e9,
@@ -239,53 +250,51 @@ def train_run(variant, seed, data, tok, recipe=RECIPE, keep_weights=True):
     del model, opt; torch.cuda.empty_cache()
 
 
+def _row(rid):
+    s = pd.read_csv(SEARCH)
+    return s[s.run_id == rid].iloc[0]
+
+
+def _key(row):
+    return (round(float(row.val_macro_f2), 10), round(float(row.val_macro_recall), 10))
+
+
 def run_plan(data, tok):
+    """Recall-first plan, every comparison by validation macro-F2 at IoU 0.5 (default thresholds), ties -> higher recall:
+    1. the three loss variants, seed 42, 4 epochs; 2. if the chosen variant's best epoch is its last epoch, it is re-trained
+    for 8 epochs and the 8-epoch budget is adopted if its macro-F2 is higher; 3. seeds 43 and 44 with the adopted budget
+    (validation mean +- std). The test model is seed 42 of the chosen variant and budget."""
     for v in VARIANTS:
         train_run(v, 42, data, tok)
-    s = pd.read_csv(SEARCH)
-    s42 = s[s.seed == 42]
-    best_v = s42.sort_values("val_macro_f1", ascending=False).iloc[0].variant
-    for seed in SEEDS[1:]:
-        train_run(best_v, seed, data, tok, keep_weights=False)
-    s = pd.read_csv(SEARCH)
-    sel = s[s.variant == best_v]
-    choice = {"variant": best_v, "test_run": run_id(best_v, 42), "val_macro_f1_seed42": float(sel[sel.seed == 42].val_macro_f1.iloc[0]),
-              "val_macro_f1_mean": float(sel.val_macro_f1.mean()), "val_macro_f1_std": float(sel.val_macro_f1.std()),
-              "n_seeds": int(len(sel))}
-    (C.RESULTS_DIR / "task2_choice.json").write_text(json.dumps(choice, indent=2))
-    for d in OUT.glob("t2_*"):                      # keep weights of the test run only
-        if d.name != choice["test_run"]:
-            shutil.rmtree(d / "best", ignore_errors=True)
-    print(choice)
-
-
-def extend_epochs(data, tok, epochs=8):
-    """Rule recorded before the other variants were seen: if the chosen variant's best epoch is its
-    last epoch, retrain it for `epochs` epochs (seed 42, validation only); the budget with the higher validation
-    macro-F1 becomes the test recipe and seeds 43/44 are trained with that budget."""
-    choice = json.loads((C.RESULTS_DIR / "task2_choice.json").read_text())
-    s = pd.read_csv(SEARCH)
-    base = s[s.run_id == choice["test_run"]].iloc[0]
-    if int(base.best_epoch) < int(base.epochs):
-        print("best epoch is not the last one - rule not triggered"); choice["epoch_extension"] = "not triggered"
+    s42 = [_row(run_id(v, 42)) for v in VARIANTS]
+    best = max(s42, key=_key)
+    variant, epochs = best.variant, RECIPE["epochs"]
+    choice = {"criterion": "validation macro-F2 @ IoU 0.5 (default thresholds 0.5/0.5/1), ties -> higher macro recall",
+              "variants_seed42": {r.variant: {"val_macro_f2": float(r.val_macro_f2), "val_macro_f1": float(r.val_macro_f1),
+                                              "val_macro_recall": float(r.val_macro_recall), "best_epoch": int(r.best_epoch)} for r in s42},
+              "variant": variant}
+    if int(best.best_epoch) == int(best.epochs):
+        rec8 = {**RECIPE, "epochs": 8}
+        train_run(variant, 42, data, tok, recipe=rec8)
+        ext = _row(run_id(variant, 42, 8))
+        adopted = _key(ext) > _key(best)
+        choice["epoch_extension"] = {"triggered": True, "epochs": 8, "val_macro_f2_4_epochs": float(best.val_macro_f2),
+                                     "val_macro_f2_8_epochs": float(ext.val_macro_f2), "adopted": bool(adopted)}
+        if adopted:
+            epochs = 8
     else:
-        rec = {**RECIPE, "epochs": epochs}
-        train_run(choice["variant"], 42, data, tok, recipe=rec)
-        s = pd.read_csv(SEARCH)
-        ext = s[s.run_id == run_id(choice["variant"], 42, epochs)].iloc[0]
-        better = ext.val_macro_f1 > base.val_macro_f1
-        choice["epoch_extension"] = {"triggered": True, "epochs": epochs, "val_macro_f1_4_epochs": float(base.val_macro_f1),
-                                     "val_macro_f1_extended": float(ext.val_macro_f1), "adopted": bool(better)}
-        if better:
-            for seed in SEEDS[1:]:
-                train_run(choice["variant"], seed, data, tok, recipe=rec, keep_weights=False)
-            s = pd.read_csv(SEARCH)
-            sel = s[(s.variant == choice["variant"]) & (s.epochs == epochs)]
-            choice.update({"test_run": run_id(choice["variant"], 42, epochs), "epochs": epochs,
-                           "val_macro_f1_seed42": float(ext.val_macro_f1), "val_macro_f1_mean": float(sel.val_macro_f1.mean()),
-                           "val_macro_f1_std": float(sel.val_macro_f1.std()), "n_seeds": int(len(sel))})
-    (C.RESULTS_DIR / "task2_choice.json").write_text(json.dumps(choice, indent=2))
-    for d in OUT.glob("t2_*"):
+        choice["epoch_extension"] = {"triggered": False}
+    rec = {**RECIPE, "epochs": epochs}
+    for seed in SEEDS[1:]:
+        train_run(variant, seed, data, tok, recipe=rec, keep_weights=False)
+    runs = [_row(run_id(variant, sd, epochs)) for sd in SEEDS]
+    f2 = np.array([float(r.val_macro_f2) for r in runs]); f1 = np.array([float(r.val_macro_f1) for r in runs])
+    choice.update({"epochs": int(epochs), "test_run": run_id(variant, 42, epochs),
+                   "val_macro_f2_seed42": float(runs[0].val_macro_f2), "val_macro_f2_mean": float(f2.mean()),
+                   "val_macro_f2_std": float(f2.std(ddof=1)), "val_macro_f1_mean": float(f1.mean()),
+                   "val_macro_f1_std": float(f1.std(ddof=1)), "n_seeds": len(runs)})
+    CHOICE.write_text(json.dumps(choice, indent=2))
+    for d in OUT.glob(f"{PREFIX}_*"):                 # keep the weights of the test run only (the 384 run keeps its own)
         if d.name != choice["test_run"]:
             shutil.rmtree(d / "best", ignore_errors=True)
     print(choice)
@@ -328,12 +337,12 @@ def benchmark(data, tok):
 
 
 def window_sensitivity(data, tok, window=384, stride=192):
-    """Extra analysis (validation only, never evaluated on test): the chosen recipe (bce_plain, 8 epochs, seed 42)
-    re-trained with 384/192 windows. Logged to separate files so the model-selection tables are unchanged."""
+    """Validation only: the chosen recall-first recipe (variant, epochs, seed 42) re-trained with 384/192 windows, weights
+    kept so that it can become the test model if the window comparison on validation prefers it."""
     global LOG, SEARCH
-    LOG = C.RESULTS_DIR / "task2_window_sensitivity_log.csv"
-    SEARCH = C.RESULTS_DIR / "task2_window_sensitivity_search.csv"
-    choice = json.loads((C.RESULTS_DIR / "task2_choice.json").read_text())
+    LOG = C.RESULTS_DIR / "task2_f2_window_log.csv"
+    SEARCH = C.RESULTS_DIR / "task2_f2_window_search.csv"
+    choice = json.loads(CHOICE.read_text())
     rec = {**RECIPE, "epochs": int(choice["epochs"]), "window": window, "stride": stride}
     train_run(choice["variant"], 42, data, tok, recipe=rec, keep_weights=True)
 
@@ -341,7 +350,7 @@ def window_sensitivity(data, tok, window=384, stride=192):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--benchmark", action="store_true"); ap.add_argument("--plan", action="store_true")
-    ap.add_argument("--predict"); ap.add_argument("--split", default="test"); ap.add_argument("--extend", action="store_true")
+    ap.add_argument("--predict"); ap.add_argument("--split", default="test")
     ap.add_argument("--window384", action="store_true")
     a = ap.parse_args()
     tok = AutoTokenizer.from_pretrained(CKPT)
@@ -349,20 +358,21 @@ if __name__ == "__main__":
     if a.benchmark:
         benchmark(data, tok)
     elif a.plan:
-        with C.timer("t2_tagger_plan", "all_runs", notes="3 loss variants + 2 extra seeds; validation only", device="GPU"):
+        with C.timer("t2f2_tagger_plan", "all_runs", notes="recall-first plan (macro-F2): 3 variants, 8-epoch rule, seeds 43/44; validation only",
+                     device="GPU"):
             run_plan(data, tok)
-    elif a.extend:
-        with C.timer("t2_tagger_plan", "epoch_extension", notes="rule: chosen variant re-trained with 8 epochs if best epoch was last; validation only", device="GPU"):
-            extend_epochs(data, tok)
     elif a.window384:
-        with C.timer("t2_window_sensitivity", "train_384_192", notes="bce_plain, 8 epochs, seed 42, window 384/192; validation only", device="GPU"):
+        with C.timer("t2f2_window_sensitivity", "train_384_192", notes="chosen recall-first recipe, seed 42, window 384/192; validation only",
+                     device="GPU"):
             window_sensitivity(data, tok)
     elif a.predict:
         cs = data[0]
         contracts = list(cs[cs.split == a.split].contract)
         model = AutoModelForTokenClassification.from_pretrained(OUT / a.predict / "best").to("cuda")
         t0 = time.perf_counter()
-        probs = predict_contracts(model, contracts, data[3], tok, RECIPE, 2 * len(data[2]), torch.device("cuda"))
+        rows = pd.concat([pd.read_csv(f) for f in (SEARCH, C.RESULTS_DIR / "task2_f2_window_search.csv") if f.exists()])
+        recipe = json.loads(rows[rows.run_id == a.predict].iloc[0].recipe)          # the run's own window / stride
+        probs = predict_contracts(model, contracts, data[3], tok, recipe, 2 * len(data[2]), torch.device("cuda"))
         secs = time.perf_counter() - t0
         np.savez_compressed(OUT / a.predict / f"{a.split}_probs.npz", **{f"c{i}": probs[c] for i, c in enumerate(contracts)})
         (OUT / a.predict / f"{a.split}_predict_seconds.json").write_text(json.dumps(

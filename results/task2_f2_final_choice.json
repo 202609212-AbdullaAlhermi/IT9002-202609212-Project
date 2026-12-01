@@ -1,0 +1,11 @@
+{
+  "test_run": "t2f2_bce_plain_s42_e8",
+  "window": 256,
+  "stride": 128,
+  "theta_inside": 0.3,
+  "theta_begin": 0.3,
+  "min_tokens": 10,
+  "variant": "bce_plain",
+  "epochs": 8,
+  "criterion": "validation macro-F2 @ IoU 0.5, ties -> higher recall"
+}

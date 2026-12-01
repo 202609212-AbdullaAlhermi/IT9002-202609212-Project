@@ -311,6 +311,30 @@ def encode(labels: list[str]) -> tuple[dict, dict]:
     return label2id, id2label
 
 
+def quiet() -> None:
+    """Silence library progress bars, download notices and warnings in the notebooks (results are unaffected)."""
+    import logging
+    import warnings
+
+    os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+    os.environ.setdefault("TRANSFORMERS_NO_ADVISORY_WARNINGS", "1")
+    warnings.filterwarnings("ignore")
+    logging.getLogger("torch.distributed.elastic.multiprocessing.redirects").setLevel(logging.ERROR)
+    for name in ("transformers", "huggingface_hub", "datasets"):
+        logging.getLogger(name).setLevel(logging.ERROR)
+    try:
+        import huggingface_hub.utils as hub_utils
+        import transformers
+
+        hub_utils.disable_progress_bars()
+        hub_utils.logging.set_verbosity_error()
+        logging.getLogger("huggingface_hub.utils._http").setLevel(logging.ERROR)
+        transformers.logging.set_verbosity_error()
+        transformers.logging.disable_progress_bar()
+    except ImportError:
+        pass
+
+
 # ---------------------------------------------------------------------------
 # Reproducibility
 # ---------------------------------------------------------------------------
@@ -616,7 +640,7 @@ def paired_bootstrap(y_true, pred_a, pred_b, contracts, labels: list[str] | None
             "boot_median": float(np.median(diffs)), "p_a_not_better": float((diffs <= 0).mean()), "n_boot": n_boot}
 
 
-def test_once_spans(model_name: str, config: dict, result: dict, pred_df: pd.DataFrame) -> dict:
+def test_once_spans(model_name: str, config: dict, result: dict, pred_df: pd.DataFrame, note: str = "") -> dict:
     """Test-once logger for Task 2 (span extraction). `result` must contain macro_f1 (primary, entity-level @ IoU 0.5),
     micro_f1 and token_micro_f1; `pred_df` (contract, category, start, end, confidence) is saved to
     results/task2/<model>_test_spans.csv. First call: logs the evaluation (forced=False). Later calls (notebook re-runs):
@@ -638,7 +662,7 @@ def test_once_spans(model_name: str, config: dict, result: dict, pred_df: pd.Dat
     metrics_path.write_text(json.dumps(result, indent=2, default=float))
     _log_test_evaluation(model_name, config, {"macro_f1": result["macro_f1"], "accuracy": result["micro_f1"],
                                               "weighted_f1": result["token_micro_f1"]}, forced=False,
-                         reason="Task 2: accuracy column = entity micro-F1@IoU0.5, weighted_f1 column = token micro-F1")
+                         reason="Task 2: accuracy column = entity micro-F1@IoU0.5, weighted_f1 column = token micro-F1" + (f"; {note}" if note else ""))
     print(f"[test] {model_name}: macro-F1@IoU0.5 = {result['macro_f1']:.4f}, micro-F1 = {result['micro_f1']:.4f}")
     return result
 

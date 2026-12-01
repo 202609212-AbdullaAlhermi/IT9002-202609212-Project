@@ -1,0 +1,16 @@
+{
+  "ceiling": [
+    {
+      "theta_inside": 0.1,
+      "validation CUAD-style max recall": 0.6813365933170334,
+      "validation AUPR": 0.6004383497954304
+    },
+    {
+      "theta_inside": 0.3,
+      "validation CUAD-style max recall": 0.6560717196414018,
+      "validation AUPR": 0.5901465740005383
+    }
+  ],
+  "share_gold_peak_below_0.1": 0.17685411572942136,
+  "share_gold_peak_below_theta": 0.2110839445802771
+}
